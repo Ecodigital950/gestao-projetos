@@ -491,6 +491,7 @@
   .fin-fila-item { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: 10px; margin-top: 10px; background: rgba(255,255,255,0.02); }
   .fin-fila-info { flex: 1 1 220px; min-width: 200px; }
   .fin-fila-valor { font-size: 18px; font-weight: 700; color: var(--neg); }
+  .fin-fila-valor.entrada { color: var(--pos); }
   .fin-fila-desc { font-size: 13px; margin-top: 2px; word-break: break-word; }
   .fin-fila-dup { font-size: 11.5px; color: #fbbf24; margin-top: 4px; }
   .fin-fila-ctrl { flex: 2 1 340px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -1237,7 +1238,7 @@
           <div id="fin-subaba-fila" style="display:none;">
             <div class="card" style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:space-between;">
               <div>
-                <strong>Saídas para classificar</strong>
+                <strong>Para classificar</strong>
                 <div class="fin-card-sub" id="fin-fila-resumo" style="margin-top:2px;"></div>
               </div>
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -6724,7 +6725,7 @@
     return 'outro';
   }
   function finFilaNomeAmigavel(chave) {
-    return chave.toLowerCase().replace(/(^|[\s\-\/\*])([a-z0-9])/g, (_, a, b) => a + b.toUpperCase());
+    return String(chave || '').replace(/^RECEBIDO /, '').toLowerCase().replace(/(^|[\s\-\/\*])([a-z0-9])/g, (_, a, b) => a + b.toUpperCase());
   }
 
   function parseCsvSimples(txt) {
@@ -6757,7 +6758,7 @@
     if (badge) { badge.textContent = n; badge.style.display = n ? 'inline-block' : 'none'; }
     if (aviso) {
       aviso.style.display = n ? 'block' : 'none';
-      aviso.innerHTML = `<i class="ti ti-inbox"></i> Você tem <strong>${n}</strong> saída${n === 1 ? '' : 's'} para classificar. Toque para abrir.`;
+      aviso.innerHTML = `<i class="ti ti-inbox"></i> Você tem <strong>${n}</strong> lançamento${n === 1 ? '' : 's'} para classificar. Toque para abrir.`;
     }
   }
 
@@ -6791,7 +6792,7 @@
       return `<tr>
         <td>${dataFmt}</td>
         <td>${escapeHtml(finFilaNomeAmigavel(h.chave) || h.descricao)}</td>
-        <td style="text-align:right;">${brl(Math.abs(Number(h.valor)))}</td>
+        <td style="text-align:right;${h.direcao === 'entrada' ? ' color:var(--pos);' : ''}">${h.direcao === 'entrada' ? '+ ' : ''}${brl(Math.abs(Number(h.valor)))}</td>
         <td>${destino}</td>
         <td>${h.via_regra ? '<span class="fin-tag" style="background:rgba(56,189,248,0.15); color:var(--info);">pela regra</span>' : ''}</td>
         <td><button type="button" class="row-action" onclick="finFilaDesfazer('${h.id}')">Desfazer</button></td>
@@ -6833,7 +6834,7 @@
       if (r && !r.ignorar) {
         finFilaSel[id] = { contexto: r.contexto, categoria_id: r.categoria_id, nome: r.nome_amigavel || undefined, novaNome: '', novaTag: '', lembrar: true, automatica: false, sugerido: true };
       } else {
-        finFilaSel[id] = { contexto: 'pessoal', categoria_id: '', novaNome: '', novaTag: '', lembrar: true, automatica: false, sugerido: false, sugeridoIgnorar: !!(r && r.ignorar) };
+        finFilaSel[id] = { contexto: (it && it.direcao === 'entrada') ? 'eco' : 'pessoal', categoria_id: '', novaNome: '', novaTag: '', lembrar: true, automatica: false, sugerido: false, sugeridoIgnorar: !!(r && r.ignorar) };
       }
     }
     return finFilaSel[id];
@@ -6843,20 +6844,23 @@
     const lista = document.getElementById('fin-fila-lista');
     const resumo = document.getElementById('fin-fila-resumo');
     if (!lista) return;
-    const total = finFilaCache.reduce((s, i) => s + Math.abs(Number(i.valor)), 0);
-    resumo.textContent = (finFilaCache.length ? `${finFilaCache.length} pendente${finFilaCache.length === 1 ? '' : 's'} · ${brl(total)}` : 'Nada pendente.') + finFilaMensagem;
+    const totSaidas = finFilaCache.filter(i => i.direcao !== 'entrada').reduce((s, i) => s + Math.abs(Number(i.valor)), 0);
+    const totEntradas = finFilaCache.filter(i => i.direcao === 'entrada').reduce((s, i) => s + Math.abs(Number(i.valor)), 0);
+    const temEntradas = finFilaCache.some(i => i.direcao === 'entrada');
+    resumo.textContent = (finFilaCache.length ? `${finFilaCache.length} pendente${finFilaCache.length === 1 ? '' : 's'} · ${temEntradas ? 'saídas ' + brl(totSaidas) + ' · entradas ' + brl(totEntradas) : brl(totSaidas)}` : 'Nada pendente.') + finFilaMensagem;
     finFilaMensagem = '';
     const sugeridos = finFilaCache.filter(i => { const s = finFilaSelDe(i.id); return s.sugerido && s.categoria_id && s.categoria_id !== '__nova__' && !i.possivel_duplicado; });
     const bulk = document.getElementById('fin-fila-bulk-btn');
     if (bulk) { bulk.style.display = sugeridos.length ? 'inline-flex' : 'none'; bulk.innerHTML = `<i class="ti ti-sparkles"></i> Lançar ${sugeridos.length} sugerido${sugeridos.length === 1 ? '' : 's'}`; }
     renderFinFilaHistorico();
     if (!finFilaCache.length) {
-      lista.innerHTML = '<p class="fin-card-sub" style="padding:16px 4px;">Tudo classificado. Importe o extrato de domingo (CSV) para trazer novas saídas.</p>';
+      lista.innerHTML = '<p class="fin-card-sub" style="padding:16px 4px;">Tudo classificado. Os novos lançamentos chegam pelas notificações do celular ou ao importar o extrato/relatório (CSV).</p>';
       return;
     }
     lista.innerHTML = finFilaCache.map(it => {
       const sel = finFilaSelDe(it.id);
-      const cats = finCategoriasCache.filter(c => c.contexto === sel.contexto && c.tipo === 'despesa').sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+      const ehEntrada = it.direcao === 'entrada';
+      const cats = finCategoriasCache.filter(c => c.contexto === sel.contexto && c.tipo === (ehEntrada ? 'entrada' : 'despesa')).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
       const opts = cats.map(c => `<option value="${c.id}" ${sel.categoria_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('');
       const novaBox = sel.categoria_id === '__nova__' ? `
         <input type="text" placeholder="Nome da nova categoria" value="${escapeHtml(sel.novaNome)}" oninput="finFilaSelDe('${it.id}').novaNome=this.value">
@@ -6866,10 +6870,10 @@
         </select>` : '';
       const d = new Date(it.data + 'T00:00:00');
       const dataFmt = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-      const tipoLabel = it.tipo_mov === 'debito' ? 'Débito' : it.tipo_mov === 'pix_enviado' ? 'Pix' : '';
+      const tipoLabel = ehEntrada ? 'Entrada' : it.tipo_mov === 'debito' ? 'Débito' : it.tipo_mov === 'pix_enviado' ? 'Pix' : '';
       return `<div class="fin-fila-item">
         <div class="fin-fila-info">
-          <div class="fin-fila-valor">${brl(Math.abs(Number(it.valor)))}</div>
+          <div class="fin-fila-valor${ehEntrada ? ' entrada' : ''}">${ehEntrada ? '+ ' : ''}${brl(Math.abs(Number(it.valor)))}</div>
           <div class="fin-fila-desc" style="color:var(--muted); font-size:12px;" title="Nome original do pagamento">${escapeHtml(finFilaNomeAmigavel(it.chave) || it.descricao)}</div>
           <div class="fin-card-sub">${dataFmt}${tipoLabel ? ' · ' + tipoLabel : ''}</div>
           ${sel.sugerido ? '<div class="fin-card-sub" style="color:var(--info);"><i class="ti ti-sparkles"></i> Sugestão da regra — confira</div>' : ''}
@@ -6877,7 +6881,7 @@
           ${it.possivel_duplicado ? `<div class="fin-fila-dup"><i class="ti ti-alert-triangle"></i> Parece já lançado: ${escapeHtml(it.possivel_duplicado)}</div>` : ''}
         </div>
         <div class="fin-fila-ctrl">
-          <input type="text" style="flex:1 1 100%;" placeholder="Nome para lembrar (ex: Gasolina, Mercado)" value="${escapeHtml(sel.nome !== undefined ? sel.nome : finFilaNomeAmigavel(it.chave))}" oninput="finFilaSelDe('${it.id}').nome=this.value">
+          <input type="text" style="flex:1 1 100%;" placeholder="${ehEntrada ? 'Nome para lembrar (ex: Venda, Cliente)' : 'Nome para lembrar (ex: Gasolina, Mercado)'}" value="${escapeHtml(sel.nome !== undefined ? sel.nome : finFilaNomeAmigavel(it.chave))}" oninput="finFilaSelDe('${it.id}').nome=this.value">
           <div class="fin-fila-seg">
             <button type="button" class="${sel.contexto === 'pessoal' ? 'ativo' : ''}" onclick="finFilaSetContexto('${it.id}','pessoal')">Pessoal</button>
             <button type="button" class="${sel.contexto === 'eco' ? 'ativo' : ''}" onclick="finFilaSetContexto('${it.id}','eco')">Eco</button>
@@ -6891,7 +6895,7 @@
           <label class="fin-fila-lembrar" title="Guarda como sugestão para os próximos do mesmo estabelecimento"><input type="checkbox" ${sel.lembrar ? 'checked' : ''} onchange="finFilaSelDe('${it.id}').lembrar=this.checked; renderFinFila()"> lembrar</label>
           ${sel.lembrar ? `<label class="fin-fila-lembrar" title="Marque só se esse estabelecimento sempre cai na mesma categoria"><input type="checkbox" ${sel.automatica ? 'checked' : ''} onchange="finFilaSelDe('${it.id}').automatica=this.checked"> lançar sozinho</label>` : ''}
           <button type="button" onclick="finFilaLancar('${it.id}')">Lançar</button>
-          <button type="button" class="secondary" title="Transferência para você ou algo que não é despesa" onclick="finFilaIgnorar('${it.id}')">Ignorar</button>
+          <button type="button" class="secondary" title="${ehEntrada ? 'Transferência sua ou algo que não é receita' : 'Transferência para você ou algo que não é despesa'}" onclick="finFilaIgnorar('${it.id}')">Ignorar</button>
         </div>
       </div>`;
     }).join('');
@@ -6902,7 +6906,7 @@
     const lista = finFilaCache.filter(i => { const s = finFilaSelDe(i.id); return s.sugerido && s.categoria_id && s.categoria_id !== '__nova__' && !i.possivel_duplicado; });
     if (!lista.length) return;
     const total = lista.reduce((s, i) => s + Math.abs(Number(i.valor)), 0);
-    if (!confirm(`Lançar ${lista.length} saída${lista.length === 1 ? '' : 's'} (${brl(total)}) nas categorias sugeridas pelas regras?`)) return;
+    if (!confirm(`Lançar ${lista.length} lançamento${lista.length === 1 ? '' : 's'} (${brl(total)}) nas categorias sugeridas pelas regras?`)) return;
     try {
       for (const it of lista) {
         const s = finFilaSelDe(it.id);
@@ -6934,7 +6938,7 @@
     const d = new Date(item.data + 'T00:00:00');
     const mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
     const { data, error } = await sb.from('fin_entries').insert({
-      contexto, tipo: 'despesa', nome: (nome && nome.trim()) || finFilaNomeAmigavel(item.chave) || item.descricao,
+      contexto, tipo: item.direcao === 'entrada' ? 'entrada' : 'despesa', nome: (nome && nome.trim()) || finFilaNomeAmigavel(item.chave) || item.descricao,
       valor: Math.abs(Number(item.valor)), mes, dia: d.getDate(), categoria_id: categoriaId, pago: true,
     }).select().single();
     if (error) throw error;
@@ -6984,9 +6988,10 @@
       if (categoriaId === '__nova__') {
         const nome = sel.novaNome.trim();
         if (!nome) { alert('Digite o nome da nova categoria.'); return; }
-        const doContexto = finCategoriasCache.filter(c => c.contexto === sel.contexto && c.tipo === 'despesa');
+        const tipoCat = it.direcao === 'entrada' ? 'entrada' : 'despesa';
+        const doContexto = finCategoriasCache.filter(c => c.contexto === sel.contexto && c.tipo === tipoCat);
         const ordem = doContexto.length ? Math.max(...doContexto.map(c => c.ordem || 0)) + 10 : 0;
-        const { data: nova, error: ec } = await sb.from('fin_categories').insert({ contexto: sel.contexto, tipo: 'despesa', nome, tag_id: sel.novaTag || null, expansivel: false, ordem }).select().single();
+        const { data: nova, error: ec } = await sb.from('fin_categories').insert({ contexto: sel.contexto, tipo: tipoCat, nome, tag_id: sel.novaTag || null, expansivel: false, ordem }).select().single();
         if (ec) throw ec;
         finCategoriasCache.push(nova);
         categoriaId = nova.id;
@@ -7039,7 +7044,7 @@
       const dataMin = document.getElementById('fin-fila-data-min').value || null;
       const rel = await importarExtratoNubankTexto(await file.text(), dataMin);
       if (rel.formato === 'infinitepay') {
-        alert(`Relatório da InfinitePay conferido${dataMin ? ' (a partir de ' + dataMin.split('-').reverse().join('/') + ')' : ''}.\n\nSaídas conferidas: ${rel.conferidas}\nJá estavam no gestor (na fila ou já lançadas): ${rel.jaNoGestor}\nNovas (não estavam em lugar nenhum): ${rel.novas}\n   foram para "Para classificar": ${rel.pendentes}\n   com possível duplicado (confira): ${rel.possiveis}\n   lançadas sozinhas pelas regras: ${rel.auto}\n   ignoradas pelas regras: ${rel.ignoradas}\nJá conferidas em relatório anterior: ${rel.repetidas}\nEntradas puladas: ${rel.entradas}\nAnteriores à data: ${rel.antigas}`);
+        alert(`Relatório da InfinitePay conferido${dataMin ? ' (a partir de ' + dataMin.split('-').reverse().join('/') + ')' : ''}.\n\nLançamentos conferidos: ${rel.conferidas} (${rel.conferidasSaidas} saídas e ${rel.conferidasEntradas} entradas)\nJá estavam no gestor (na fila ou já lançados): ${rel.jaNoGestor}\nNovas (não estavam em lugar nenhum): ${rel.novas}\n   foram para "Para classificar": ${rel.pendentes}\n   com possível duplicado (confira): ${rel.possiveis}\n   lançadas sozinhas pelas regras: ${rel.auto}\n   ignoradas pelas regras: ${rel.ignoradas}\nJá conferidos em relatório anterior: ${rel.repetidas}\nAnteriores à data: ${rel.antigas}`);
         await carregarFinFila();
         carregarFinanceiroMensal();
         return;
@@ -7127,17 +7132,21 @@
       const data = String(l[iData] || '').trim();
       if (!isFinite(valor) || !/^\d{4}-\d{2}-\d{2}$/.test(data)) continue;
       if (dataMin && data < dataMin) { out.antigas++; continue; }
-      if (!/^\s*-/.test(bruto)) { out.entradas++; continue; }
+      const entrada = !/^\s*-/.test(bruto);
       const tipo = String(l[iTipo] || '').trim(), nomeBruto = String(l[iNome] || '').trim(), detalhe = String(l[iDet] || '').trim(), hora = String(l[iHora] || '').trim();
       const nome = nomeBruto.replace(/^Pix\s+/i, '').replace(/^[\d.\-\/*•]+\s+(?=\D)/, '').replace(/[\s.…]+$/, '').trim() || nomeBruto;
       const semAc = tipo.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-      let descricao, tipoMov;
-      if (semAc === 'pix') { descricao = `Transferência enviada pelo Pix - ${nome}`; tipoMov = 'pix_enviado'; }
-      else if (semAc === 'cartao') { descricao = `Compra no débito - ${nome}`; tipoMov = 'debito'; }
-      else { descricao = `${tipo || 'Saída'} - ${nome}`; tipoMov = 'outro'; }
+      let descricao, tipoMov, chave;
+      if (entrada) {
+        descricao = semAc === 'pix' ? `Transferência recebida pelo Pix - ${nome}` : semAc === 'ted' ? `TED recebida - ${nome}` : `${tipo || 'Entrada'} - ${nome}`;
+        tipoMov = 'entrada';
+        chave = 'RECEBIDO ' + nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+      } else if (semAc === 'pix') { descricao = `Transferência enviada pelo Pix - ${nome}`; tipoMov = 'pix_enviado'; chave = finFilaChave(descricao); }
+      else if (semAc === 'cartao') { descricao = `Compra no débito - ${nome}`; tipoMov = 'debito'; chave = finFilaChave(descricao); }
+      else { descricao = `${tipo || 'Saída'} - ${nome}`; tipoMov = 'outro'; chave = finFilaChave(descricao); }
       out.saidas.push({
-        chaveLinha: [data, hora, tipo, nomeBruto, bruto].join('|'),
-        data, valor: Math.round(valor * 100) / 100, descricao, tipo_mov: tipoMov, chave: finFilaChave(descricao),
+        chaveLinha: [data, hora, tipo, nomeBruto, bruto].join('|'), direcao: entrada ? 'entrada' : 'saida',
+        data, valor: Math.round(valor * 100) / 100, descricao, tipo_mov: tipoMov, chave,
         texto_original: `InfinitePay relatório: ${tipo} | ${nomeBruto} | ${detalhe} | ${hora}`.slice(0, 500),
       });
     }
@@ -7163,7 +7172,8 @@
   }
   async function conferirRelatorioInfinitePay(linhas, cab, dataMin) {
     const lido = finFilaLerRelatorioInfinitePay(linhas, cab, dataMin);
-    const rel = { formato: 'infinitepay', conferidas: lido.saidas.length, jaNoGestor: 0, novas: 0, auto: 0, ignoradas: 0, pendentes: 0, repetidas: 0, entradas: lido.entradas, antigas: lido.antigas, possiveis: 0 };
+    const nEntradas = lido.saidas.filter(s => s.direcao === 'entrada').length;
+    const rel = { formato: 'infinitepay', conferidas: lido.saidas.length, conferidasSaidas: lido.saidas.length - nEntradas, conferidasEntradas: nEntradas, jaNoGestor: 0, novas: 0, auto: 0, ignoradas: 0, pendentes: 0, repetidas: 0, antigas: lido.antigas, possiveis: 0 };
     if (!lido.saidas.length) return rel;
     // identificador estável por linha do relatório (a mesma linha repetida ganha número de ordem)
     const contagem = {};
@@ -7171,8 +7181,12 @@
       contagem[s.chaveLinha] = (contagem[s.chaveLinha] || 0) + 1;
       s.identificador = 'rel-' + await finFilaHashCurto(s.chaveLinha + '#' + contagem[s.chaveLinha]);
     }
-    const { data: jaTem } = await sb.from('fin_fila_importacao').select('identificador').in('identificador', lido.saidas.map(s => s.identificador));
-    const jaImportados = new Set((jaTem || []).map(x => x.identificador));
+    const jaImportados = new Set();
+    const todosIds = lido.saidas.map(s => s.identificador);
+    for (let i = 0; i < todosIds.length; i += 80) {   // em blocos, para a consulta não ficar grande demais
+      const { data: jaTem } = await sb.from('fin_fila_importacao').select('identificador').in('identificador', todosIds.slice(i, i + 80));
+      (jaTem || []).forEach(x => jaImportados.add(x.identificador));
+    }
     const pendentesConferir = lido.saidas.filter(s => !jaImportados.has(s.identificador));
     rel.repetidas = lido.saidas.length - pendentesConferir.length;
     if (!pendentesConferir.length) return rel;
@@ -7180,8 +7194,12 @@
     // 1) já existe no gestor? (notificações recebidas, em qualquer situação: pendente, lançada ou ignorada)
     const menor = pendentesConferir.reduce((m, s) => (s.data < m ? s.data : m), pendentesConferir[0].data);
     const desde = new Date(Date.parse(menor + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
-    const { data: exist } = await sb.from('fin_fila_importacao').select('id,identificador,data,valor,chave').eq('origem', 'notificacao').like('identificador', 'notif-%').gte('data', desde);
-    const { pares, sobras } = finFilaParearComExistentes(pendentesConferir, exist || []);
+    const { data: exist } = await sb.from('fin_fila_importacao').select('id,identificador,data,valor,chave,direcao').eq('origem', 'notificacao').like('identificador', 'notif-%').gte('data', desde);
+    const pares = [], sobras = [];
+    for (const dir of ['saida', 'entrada']) {   // saída só pareia com saída, entrada com entrada
+      const r = finFilaParearComExistentes(pendentesConferir.filter(s => s.direcao === dir), (exist || []).filter(n => (n.direcao || 'saida') === dir));
+      pares.push(...r.pares); sobras.push(...r.sobras);
+    }
     for (const [s, linha] of pares) {
       // a linha da notificação passa a carregar o id do relatório: se o mesmo relatório for enviado de novo, conta como já conferido
       const { error } = await sb.from('fin_fila_importacao').update({ identificador: s.identificador }).eq('id', linha.id);
@@ -7194,11 +7212,12 @@
     const { data: regras } = await sb.from('fin_regras_categoria').select('*');
     const regraPor = Object.fromEntries((regras || []).map(r => [r.chave, r]));
     const meses = [...new Set(sobras.map(s => s.data.slice(0, 7) + '-01'))];
-    const { data: lancados } = await sb.from('fin_entries').select('nome,valor,dia,mes,contexto').eq('tipo', 'despesa').in('mes', meses);
+    const { data: lancados } = await sb.from('fin_entries').select('nome,valor,dia,mes,contexto,tipo').in('tipo', ['despesa', 'entrada']).in('mes', meses);
     const linhasNovas = sobras.map(s => {
       const dia = Number(s.data.slice(8, 10)), mes = s.data.slice(0, 7) + '-01';
-      const dup = (lancados || []).find(e => e.mes === mes && Math.abs(Number(e.valor) - s.valor) < 0.005 && (e.dia === null || e.dia === dia));
-      return { identificador: s.identificador, data: s.data, valor: s.valor, descricao: s.descricao, tipo_mov: s.tipo_mov, chave: s.chave, origem: 'relatorio', texto_original: s.texto_original, possivel_duplicado: dup ? `${dup.nome} (${dup.contexto === 'eco' ? 'Eco' : 'Pessoal'})` : null };
+      const tipoE = s.direcao === 'entrada' ? 'entrada' : 'despesa';
+      const dup = (lancados || []).find(e => e.tipo === tipoE && e.mes === mes && Math.abs(Number(e.valor) - s.valor) < 0.005 && (e.dia === null || e.dia === dia));
+      return { identificador: s.identificador, data: s.data, valor: s.valor, descricao: s.descricao, tipo_mov: s.tipo_mov, chave: s.chave, direcao: s.direcao, origem: 'relatorio', texto_original: s.texto_original, possivel_duplicado: dup ? `${dup.nome} (${dup.contexto === 'eco' ? 'Eco' : 'Pessoal'})` : null };
     });
     const { data: inseridas, error } = await sb.from('fin_fila_importacao').insert(linhasNovas).select();
     if (error) throw error;
