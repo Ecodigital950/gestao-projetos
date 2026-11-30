@@ -1246,7 +1246,7 @@
                 </label>
                 <input type="file" id="fin-fila-arquivo" accept=".csv,text/csv" style="display:none;" onchange="importarExtratoNubankArquivo(this)">
                 <button type="button" id="fin-fila-bulk-btn" class="secondary" style="display:none;" onclick="finFilaLancarSugeridos()"></button>
-                <button type="button" onclick="document.getElementById('fin-fila-arquivo').click()"><i class="ti ti-upload"></i> Importar extrato (CSV)</button>
+                <button type="button" onclick="document.getElementById('fin-fila-arquivo').click()"><i class="ti ti-upload"></i> Importar extrato / relatório (CSV)</button>
               </div>
             </div>
             <div id="fin-fila-lista"></div>
@@ -6757,7 +6757,7 @@
     if (badge) { badge.textContent = n; badge.style.display = n ? 'inline-block' : 'none'; }
     if (aviso) {
       aviso.style.display = n ? 'block' : 'none';
-      aviso.innerHTML = `<i class="ti ti-inbox"></i> Você tem <strong>${n}</strong> saída${n === 1 ? '' : 's'} do Nubank para classificar. Toque para abrir.`;
+      aviso.innerHTML = `<i class="ti ti-inbox"></i> Você tem <strong>${n}</strong> saída${n === 1 ? '' : 's'} para classificar. Toque para abrir.`;
     }
   }
 
@@ -7038,6 +7038,12 @@
     try {
       const dataMin = document.getElementById('fin-fila-data-min').value || null;
       const rel = await importarExtratoNubankTexto(await file.text(), dataMin);
+      if (rel.formato === 'infinitepay') {
+        alert(`Relatório da InfinitePay conferido${dataMin ? ' (a partir de ' + dataMin.split('-').reverse().join('/') + ')' : ''}.\n\nSaídas conferidas: ${rel.conferidas}\nJá estavam no gestor (na fila ou já lançadas): ${rel.jaNoGestor}\nNovas (não estavam em lugar nenhum): ${rel.novas}\n   foram para "Para classificar": ${rel.pendentes}\n   com possível duplicado (confira): ${rel.possiveis}\n   lançadas sozinhas pelas regras: ${rel.auto}\n   ignoradas pelas regras: ${rel.ignoradas}\nJá conferidas em relatório anterior: ${rel.repetidas}\nEntradas puladas: ${rel.entradas}\nAnteriores à data: ${rel.antigas}`);
+        await carregarFinFila();
+        carregarFinanceiroMensal();
+        return;
+      }
       alert(`Extrato importado${dataMin ? ' (a partir de ' + dataMin.split('-').reverse().join('/') + ')' : ''}.\n\nIgnoradas por serem anteriores à data: ${rel.antigas}\nSaídas novas: ${rel.novas}\nLançadas sozinhas pelas regras: ${rel.auto}\nIgnoradas pelas regras: ${rel.ignoradas}\nNa fila para classificar: ${rel.pendentes}\nJá importadas antes: ${rel.repetidas}\nEntradas puladas: ${rel.entradas}`);
     } catch (e) {
       alert('Não consegui importar esse arquivo: ' + (e.message || e));
@@ -7050,8 +7056,11 @@
     const linhas = parseCsvSimples(texto);
     if (linhas.length < 2) throw new Error('O arquivo está vazio.');
     const cab = linhas[0].map(h => h.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase());
+    if (cab.includes('tipo de transacao') && cab.includes('hora') && cab.includes('nome') && cab.includes('detalhe') && cab.includes('valor')) {
+      return await conferirRelatorioInfinitePay(linhas, cab, dataMin);
+    }
     const iData = cab.indexOf('data'), iValor = cab.indexOf('valor'), iId = cab.indexOf('identificador'), iDesc = cab.indexOf('descricao');
-    if ([iData, iValor, iId, iDesc].some(i => i < 0)) throw new Error('Esse CSV não parece ser o extrato do Nubank (colunas Data, Valor, Identificador, Descrição).');
+    if ([iData, iValor, iId, iDesc].some(i => i < 0)) throw new Error('Esse CSV não parece ser o extrato do Nubank nem o relatório da InfinitePay (colunas Data, Hora, Tipo de transação, Nome, Detalhe, Valor).');
     const rel = { novas: 0, auto: 0, ignoradas: 0, pendentes: 0, repetidas: 0, entradas: 0, antigas: 0 };
     const saidas = [];
     for (const l of linhas.slice(1)) {
@@ -7089,6 +7098,113 @@
     rel.novas = inseridas.length;
 
     for (const it of inseridas) {
+      const r = regraPor[it.chave];
+      if (r && r.automatica && !it.possivel_duplicado) {
+        if (r.ignorar) {
+          await sb.from('fin_fila_importacao').update({ status: 'ignorado', classificado_em: new Date().toISOString(), via_regra: true }).eq('id', it.id);
+          rel.ignoradas++;
+        } else {
+          await finFilaCriarLancamento(it, r.contexto, r.categoria_id, r.nome_amigavel, true);
+          rel.auto++;
+        }
+      } else {
+        rel.pendentes++;
+      }
+    }
+    return rel;
+  }
+
+  // ---- Relatório da InfinitePay (CSV: Data, Hora, Tipo de transação, Nome, Detalhe, Valor) ----
+  // "Prova real" mensal: cada saída do relatório é conferida contra o que já está no gestor
+  // (notificações recebidas, já lançadas ou ignoradas). O que não está em lugar nenhum vai
+  // para "Para classificar". Nada é lançado por aqui sem regra automática do Bruno.
+  function finFilaLerRelatorioInfinitePay(linhas, cab, dataMin) {
+    const iData = cab.indexOf('data'), iHora = cab.indexOf('hora'), iTipo = cab.indexOf('tipo de transacao'), iNome = cab.indexOf('nome'), iDet = cab.indexOf('detalhe'), iValor = cab.indexOf('valor');
+    const out = { saidas: [], entradas: 0, antigas: 0 };
+    for (const l of linhas.slice(1)) {
+      const bruto = String(l[iValor] || '');
+      const valor = parseFloat(bruto.replace(/[^\d,]/g, '').replace(',', '.'));
+      const data = String(l[iData] || '').trim();
+      if (!isFinite(valor) || !/^\d{4}-\d{2}-\d{2}$/.test(data)) continue;
+      if (dataMin && data < dataMin) { out.antigas++; continue; }
+      if (!/^\s*-/.test(bruto)) { out.entradas++; continue; }
+      const tipo = String(l[iTipo] || '').trim(), nomeBruto = String(l[iNome] || '').trim(), detalhe = String(l[iDet] || '').trim(), hora = String(l[iHora] || '').trim();
+      const nome = nomeBruto.replace(/^Pix\s+/i, '').replace(/^[\d.\-\/*•]+\s+(?=\D)/, '').replace(/[\s.…]+$/, '').trim() || nomeBruto;
+      const semAc = tipo.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+      let descricao, tipoMov;
+      if (semAc === 'pix') { descricao = `Transferência enviada pelo Pix - ${nome}`; tipoMov = 'pix_enviado'; }
+      else if (semAc === 'cartao') { descricao = `Compra no débito - ${nome}`; tipoMov = 'debito'; }
+      else { descricao = `${tipo || 'Saída'} - ${nome}`; tipoMov = 'outro'; }
+      out.saidas.push({
+        chaveLinha: [data, hora, tipo, nomeBruto, bruto].join('|'),
+        data, valor: Math.round(valor * 100) / 100, descricao, tipo_mov: tipoMov, chave: finFilaChave(descricao),
+        texto_original: `InfinitePay relatório: ${tipo} | ${nomeBruto} | ${detalhe} | ${hora}`.slice(0, 500),
+      });
+    }
+    return out;
+  }
+  function finFilaDiasEntre(a, b) { return Math.abs(Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000)); }
+  // Pareia cada saída do relatório com UMA linha já existente (mesmo valor, até 1 dia de diferença
+  // e nome parecido; para notificações basta valor + dia). Devolve {pares: [[saida, linha]], sobras: [saida]}.
+  function finFilaParearComExistentes(saidas, existentes) {
+    const livres = existentes.slice();
+    const pares = [], sobras = [];
+    for (const s of saidas) {
+      const i = livres.findIndex(n => Math.abs(Number(n.valor) - s.valor) < 0.005 && finFilaDiasEntre(n.data, s.data) <= 1 &&
+        (n.chave === s.chave || (n.chave && s.chave && (n.chave.includes(s.chave) || s.chave.includes(n.chave))) || finFilaDiasEntre(n.data, s.data) === 0));
+      if (i < 0) { sobras.push(s); continue; }
+      pares.push([s, livres.splice(i, 1)[0]]);
+    }
+    return { pares, sobras };
+  }
+  async function finFilaHashCurto(txt) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  }
+  async function conferirRelatorioInfinitePay(linhas, cab, dataMin) {
+    const lido = finFilaLerRelatorioInfinitePay(linhas, cab, dataMin);
+    const rel = { formato: 'infinitepay', conferidas: lido.saidas.length, jaNoGestor: 0, novas: 0, auto: 0, ignoradas: 0, pendentes: 0, repetidas: 0, entradas: lido.entradas, antigas: lido.antigas, possiveis: 0 };
+    if (!lido.saidas.length) return rel;
+    // identificador estável por linha do relatório (a mesma linha repetida ganha número de ordem)
+    const contagem = {};
+    for (const s of lido.saidas) {
+      contagem[s.chaveLinha] = (contagem[s.chaveLinha] || 0) + 1;
+      s.identificador = 'rel-' + await finFilaHashCurto(s.chaveLinha + '#' + contagem[s.chaveLinha]);
+    }
+    const { data: jaTem } = await sb.from('fin_fila_importacao').select('identificador').in('identificador', lido.saidas.map(s => s.identificador));
+    const jaImportados = new Set((jaTem || []).map(x => x.identificador));
+    const pendentesConferir = lido.saidas.filter(s => !jaImportados.has(s.identificador));
+    rel.repetidas = lido.saidas.length - pendentesConferir.length;
+    if (!pendentesConferir.length) return rel;
+
+    // 1) já existe no gestor? (notificações recebidas, em qualquer situação: pendente, lançada ou ignorada)
+    const menor = pendentesConferir.reduce((m, s) => (s.data < m ? s.data : m), pendentesConferir[0].data);
+    const desde = new Date(Date.parse(menor + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+    const { data: exist } = await sb.from('fin_fila_importacao').select('id,identificador,data,valor,chave').eq('origem', 'notificacao').like('identificador', 'notif-%').gte('data', desde);
+    const { pares, sobras } = finFilaParearComExistentes(pendentesConferir, exist || []);
+    for (const [s, linha] of pares) {
+      // a linha da notificação passa a carregar o id do relatório: se o mesmo relatório for enviado de novo, conta como já conferido
+      const { error } = await sb.from('fin_fila_importacao').update({ identificador: s.identificador }).eq('id', linha.id);
+      if (error) sobras.push(s); else rel.jaNoGestor++;
+    }
+    if (!sobras.length) return rel;
+
+    // 2) não existe: vai para "Para classificar" (com aviso se já houver despesa lançada igual no mesmo dia)
+    if (!finCategoriasCache.length) await carregarFinCategorias();
+    const { data: regras } = await sb.from('fin_regras_categoria').select('*');
+    const regraPor = Object.fromEntries((regras || []).map(r => [r.chave, r]));
+    const meses = [...new Set(sobras.map(s => s.data.slice(0, 7) + '-01'))];
+    const { data: lancados } = await sb.from('fin_entries').select('nome,valor,dia,mes,contexto').eq('tipo', 'despesa').in('mes', meses);
+    const linhasNovas = sobras.map(s => {
+      const dia = Number(s.data.slice(8, 10)), mes = s.data.slice(0, 7) + '-01';
+      const dup = (lancados || []).find(e => e.mes === mes && Math.abs(Number(e.valor) - s.valor) < 0.005 && (e.dia === null || e.dia === dia));
+      return { identificador: s.identificador, data: s.data, valor: s.valor, descricao: s.descricao, tipo_mov: s.tipo_mov, chave: s.chave, origem: 'relatorio', texto_original: s.texto_original, possivel_duplicado: dup ? `${dup.nome} (${dup.contexto === 'eco' ? 'Eco' : 'Pessoal'})` : null };
+    });
+    const { data: inseridas, error } = await sb.from('fin_fila_importacao').insert(linhasNovas).select();
+    if (error) throw error;
+    rel.novas = inseridas.length;
+    for (const it of inseridas) {
+      if (it.possivel_duplicado) rel.possiveis++;
       const r = regraPor[it.chave];
       if (r && r.automatica && !it.possivel_duplicado) {
         if (r.ignorar) {
