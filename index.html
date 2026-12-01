@@ -6875,7 +6875,7 @@
         <div class="fin-fila-info">
           <div class="fin-fila-valor${ehEntrada ? ' entrada' : ''}">${ehEntrada ? '+ ' : ''}${brl(Math.abs(Number(it.valor)))}</div>
           <div class="fin-fila-desc" style="color:var(--muted); font-size:12px;" title="Nome original do pagamento">${escapeHtml(finFilaNomeAmigavel(it.chave) || it.descricao)}</div>
-          <div class="fin-card-sub">${dataFmt}${tipoLabel ? ' · ' + tipoLabel : ''}</div>
+          <div class="fin-card-sub">${dataFmt}${it.hora ? ' · ' + escapeHtml(it.hora) : ''}${tipoLabel ? ' · ' + tipoLabel : ''}</div>
           ${sel.sugerido ? '<div class="fin-card-sub" style="color:var(--info);"><i class="ti ti-sparkles"></i> Sugestão da regra — confira</div>' : ''}
           ${sel.sugeridoIgnorar ? '<div class="fin-card-sub" style="color:var(--info);"><i class="ti ti-sparkles"></i> Regra anterior: ignorar</div>' : ''}
           ${it.possivel_duplicado ? `<div class="fin-fila-dup"><i class="ti ti-alert-triangle"></i> Parece já lançado: ${escapeHtml(it.possivel_duplicado)}</div>` : ''}
@@ -7146,7 +7146,8 @@
       else { descricao = `${tipo || 'Saída'} - ${nome}`; tipoMov = 'outro'; chave = finFilaChave(descricao); }
       out.saidas.push({
         chaveLinha: [data, hora, tipo, nomeBruto, bruto].join('|'), direcao: entrada ? 'entrada' : 'saida',
-        data, valor: Math.round(valor * 100) / 100, descricao, tipo_mov: tipoMov, chave,
+        data, hora: (hora.match(/^(\d{1,2}):(\d{2})/) || []).slice(1, 3).map((x, i) => i ? x : x.padStart(2, '0')).join(':') || null,
+        valor: Math.round(valor * 100) / 100, descricao, tipo_mov: tipoMov, chave,
         texto_original: `InfinitePay relatório: ${tipo} | ${nomeBruto} | ${detalhe} | ${hora}`.slice(0, 500),
       });
     }
@@ -7217,7 +7218,7 @@
       const dia = Number(s.data.slice(8, 10)), mes = s.data.slice(0, 7) + '-01';
       const tipoE = s.direcao === 'entrada' ? 'entrada' : 'despesa';
       const dup = (lancados || []).find(e => e.tipo === tipoE && e.mes === mes && Math.abs(Number(e.valor) - s.valor) < 0.005 && (e.dia === null || e.dia === dia));
-      return { identificador: s.identificador, data: s.data, valor: s.valor, descricao: s.descricao, tipo_mov: s.tipo_mov, chave: s.chave, direcao: s.direcao, origem: 'relatorio', texto_original: s.texto_original, possivel_duplicado: dup ? `${dup.nome} (${dup.contexto === 'eco' ? 'Eco' : 'Pessoal'})` : null };
+      return { identificador: s.identificador, data: s.data, valor: s.valor, descricao: s.descricao, tipo_mov: s.tipo_mov, chave: s.chave, direcao: s.direcao, hora: s.hora || null, origem: 'relatorio', texto_original: s.texto_original, possivel_duplicado: dup ? `${dup.nome} (${dup.contexto === 'eco' ? 'Eco' : 'Pessoal'})` : null };
     });
     const { data: inseridas, error } = await sb.from('fin_fila_importacao').insert(linhasNovas).select();
     if (error) throw error;
