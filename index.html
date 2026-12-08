@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestor de Projetos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="theme-color" content="#0c1120">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gestor">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
@@ -570,6 +576,14 @@
   .spy-auto b { color: var(--c); font-weight: 700; }
   .spy-auto .sp { margin-left: auto; }
   .spy-auto button { padding: 5px 11px; font-size: 12px; }
+  .spy-auto.falha { border-color: rgba(248,113,113,0.55); background: rgba(248,113,113,0.08); color: #fca5a5; }
+  .spy-auto.falha .ponto { background: #f87171; }
+  .spy-auto.falha b { color: #fecaca; }
+  .spy-auto.pedido { border-color: rgba(251,191,36,0.5); background: rgba(251,191,36,0.07); color: #fde68a; }
+  .spy-auto.pedido .ponto { background: #fbbf24; animation: spyPisca 1.2s ease-in-out infinite; }
+  @keyframes spyPisca { 50% { opacity: .25; } }
+  .spy-cal .dia.sem { border: 1px dashed rgba(248,113,113,0.55); background: transparent; }
+  .spy-cal .dia.sem .sl { font-size: 10.5px; color: #f87171; }
   .spy-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .spy-kpi { position: relative; overflow: hidden; border-radius: 14px; padding: 14px 16px; color: #fff; background: linear-gradient(135deg, var(--a), var(--b)); box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
   .spy-kpi .l { font-size: 12px; opacity: .88; letter-spacing: .02em; }
@@ -2264,6 +2278,7 @@
     const firstModule = MODULES.find(m => currentPermissions.has(m));
     if (firstModule) showView(firstModule);
     driveCarregarStatus().then(driveTratarRetorno);
+    if (currentPermissions.has('spy')) spyIniciarBadge();
     renderPermissoesChecklist('novo-user-permissoes', []); // nada marcado por padrão — acesso explícito, não implícito
     // Delegação (sobrevive ao innerHTML ser reescrito a cada render do
     // checklist): mostra/esconde "Quais projetos ela vai enxergar?"
@@ -8520,37 +8535,137 @@
     } finally { spyCarregando = false; }
   }
   // ---- Atualização automática dos ads ativos (leitor do Mac, todo dia às 20h) ----
-  let spyAutoAtivo = true;
+  let spyAutoAtivo = true, spyAutoTimer = null;
   async function spyCarregarAuto() {
     const el = document.getElementById('spy-auto');
     if (!el) return;
+    clearTimeout(spyAutoTimer);
     try {
-      const [cfg, lg] = await Promise.all([
-        sb.from('spy_sync_cfg').select('ativo').maybeSingle(),
+      const [est, lg] = await Promise.all([
+        sb.rpc('spy_estado'),
         sb.from('spy_sync_log').select('finalizado_em,total,ok,falhas,conferir,abortado,detalhe').order('finalizado_em', { ascending: false }).limit(1)
       ]);
-      if (cfg.error && lg.error) { el.innerHTML = ''; return; }
-      spyAutoAtivo = cfg.data ? !!cfg.data.ativo : true;
+      if (est.error || !est.data) { el.innerHTML = ''; return; }
+      const e = est.data;
+      spyAutoAtivo = !!e.ativo;
+      spyAtualizarBadge(e);
       const u = (lg.data || [])[0];
-      let classe = '', texto;
+      const quando = iso => iso ? spyAutoQuando(iso) : null;
+      const contato = e.ultimo_contato ? new Date(e.ultimo_contato).getTime() : 0;
+      const macSemSinal = !contato || (Date.now() - contato) > 30 * 60000;
+      const macTxt = macSemSinal
+        ? 'O Mac não dá sinal ' + (contato ? 'desde ' + quando(e.ultimo_contato) : 'ainda') + '. Confira se está ligado e conectado à internet.'
+        : 'O Mac está ligado, mas a leitura não rodou.';
+      const btnLer = '<button type="button" class="' + (e.dias_sem_leitura > 0 ? '' : 'secondary') + '" onclick="spyLerAgora()"><i class="ti ti-refresh"></i> Ler agora</button>';
+      let classe = '', texto, botoes = '';
       if (!spyAutoAtivo) {
         classe = 'pausado';
         texto = '<b>Atualização automática pausada</b>' + (u ? ' · última leitura ' + spyAutoQuando(u.finalizado_em) : '');
+        botoes = '<button type="button" class="secondary" onclick="spyAutoAlternar()">Retomar</button>';
+      } else if (e.lendo) {
+        classe = 'pedido';
+        texto = '<b>Leitura em andamento.</b> O Mac está lendo as ofertas (leva de 10 a 15 minutos). Esta barra atualiza sozinha.';
+        spyAutoTimer = setTimeout(spyCarregarAuto, 20000);
+      } else if (e.pedido_pendente) {
+        if (macSemSinal) {
+          classe = 'falha';
+          texto = '<b>Pedido enviado, mas o Mac não respondeu.</b> ' + macTxt + ' Assim que ele voltar, a leitura roda sozinha.';
+        } else {
+          classe = 'pedido';
+          texto = '<b>Pedido enviado.</b> O Mac começa em até 5 minutos e leva de 10 a 15 para terminar. Esta barra atualiza sozinha.';
+        }
+        spyAutoTimer = setTimeout(spyCarregarAuto, 20000);
+      } else if (e.dias_sem_leitura > 0) {
+        classe = 'falha';
+        texto = '<b>Sem leitura ' + (e.dias.length === 1 ? 'em ' : 'nos dias ') + e.dias.join(', ') + '.</b> ' + macTxt;
+        botoes = btnLer;
       } else if (!u) {
         classe = 'alerta';
         texto = '<b>Atualização automática</b> · todo dia às 20h · ainda não rodou';
+        botoes = btnLer;
       } else {
-        const horas = (Date.now() - new Date(u.finalizado_em).getTime()) / 36e5;
-        const problema = u.abortado || u.falhas > 0 || u.conferir > 0 || horas > 36;
+        const problema = u.abortado || u.falhas > 0 || u.conferir > 0;
         if (problema) classe = 'alerta';
         texto = '<b>Atualização automática</b> · todo dia às 20h · última leitura ' + spyAutoQuando(u.finalizado_em) +
           ' · ' + u.ok + ' ok' + (u.falhas ? ' · ' + u.falhas + ' falhas' : '') + (u.conferir ? ' · ' + u.conferir + ' para conferir' : '') +
-          (u.abortado ? ' · <b>interrompida</b>' : '') + (horas > 36 ? ' · <b>sem leitura há mais de 1 dia</b>' : '');
+          (u.abortado ? ' · <b>interrompida</b>' : '');
+        botoes = btnLer + '<button type="button" class="secondary" onclick="spyAutoAlternar()">Pausar</button>';
       }
+      botoes += '<button type="button" class="secondary" id="spy-push-btn" style="display:none;" onclick="spyAtivarPush()"><i class="ti ti-bell"></i> Avisar no celular</button>';
       el.className = 'spy-auto ' + classe;
-      el.innerHTML = '<span class="ponto"></span><span>' + texto + '</span><span class="sp"></span>' +
-        '<button type="button" class="secondary" onclick="spyAutoAlternar()">' + (spyAutoAtivo ? 'Pausar' : 'Retomar') + '</button>';
+      el.innerHTML = '<span class="ponto"></span><span>' + texto + '</span><span class="sp"></span>' + botoes;
+      spyPushAtualizarBotao();
     } catch (e) { console.warn('spy auto', e); el.innerHTML = ''; }
+  }
+  // Botão "Ler agora": registra o pedido; o Mac confere o gestor a cada 5 minutos e começa a leitura.
+  async function spyLerAgora() {
+    const { data, error } = await sb.rpc('spy_pedir_leitura');
+    if (error) { spyAlert('Não foi possível pedir a leitura: ' + error.message); return; }
+    spyCarregarAuto();
+  }
+  // Bolinha vermelha no ícone do Spy (igual à da engrenagem): dias sem leitura.
+  function spyAtualizarBadge(e) {
+    const navItem = document.getElementById('nav-spy');
+    if (!navItem) return;
+    let b = navItem.querySelector('.nav-badge');
+    if (!b) { b = document.createElement('span'); b.className = 'nav-badge'; b.style.cssText = 'margin-left:auto;background:var(--neg);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:600;'; navItem.appendChild(b); }
+    const n = e && e.ativo !== false ? Number(e.dias_sem_leitura || 0) : 0;
+    b.textContent = n; b.style.display = n ? '' : 'none';
+    b.title = n ? 'Dias sem leitura do Spy: ' + n : '';
+  }
+  async function spyBadgeAtualizar() {
+    if (!currentPermissions.has('spy')) return;
+    try { const { data } = await sb.rpc('spy_estado'); if (data) spyAtualizarBadge(data); } catch (e) { /* sem rede: tenta de novo depois */ }
+  }
+  function spyIniciarBadge() {
+    spyBadgeAtualizar();
+    setInterval(spyBadgeAtualizar, 5 * 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) spyBadgeAtualizar(); });
+    if (location.hash === '#spy') showView('spy'); // toque no aviso do celular abre direto o Spy
+  }
+  // ---- Aviso push no celular (precisa do gestor instalado na Tela de Início do iPhone) ----
+  const spyPushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const spyEhIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const spyStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  function spyB64ToBytes(b64) {
+    const pad = '='.repeat((4 - b64.length % 4) % 4);
+    const bin = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(bin, c => c.charCodeAt(0));
+  }
+  async function spyPushAtualizarBotao() {
+    const b = document.getElementById('spy-push-btn');
+    if (!b) return;
+    let ativo = false;
+    try {
+      if (spyPushOk() && Notification.permission === 'granted') {
+        const reg = await navigator.serviceWorker.getRegistration();
+        ativo = !!(reg && await reg.pushManager.getSubscription());
+      }
+    } catch (e) { /* mostra o botão */ }
+    b.style.display = ativo ? 'none' : '';
+  }
+  async function spyAtivarPush() {
+    if (spyEhIOS() && !spyStandalone()) {
+      alert('No iPhone o aviso só funciona abrindo o gestor pelo ícone da Tela de Início.\n\nNo Safari: toque em Compartilhar > Adicionar à Tela de Início. Depois abra o gestor por esse ícone e toque de novo neste botão.');
+      return;
+    }
+    if (!spyPushOk()) { alert('Este navegador não aceita avisos push.'); return; }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { alert('Os avisos não foram permitidos. No iPhone, libere em Ajustes > Notificações > Gestor.'); return; }
+      const reg = await navigator.serviceWorker.register('sw.js');
+      await navigator.serviceWorker.ready;
+      const { data: pub, error } = await sb.rpc('push_chave_publica');
+      if (error || !pub) throw new Error(error ? error.message : 'chave do aviso não encontrada');
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: spyB64ToBytes(pub) });
+      const j = sub.toJSON();
+      const { error: e2 } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+      if (e2) throw e2;
+      const { data: { session } } = await sb.auth.getSession();
+      await fetch(SUPABASE_URL + '/functions/v1/spy-alerta', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ acao: 'teste_usuario' }) });
+      spyPushAtualizarBotao();
+    } catch (e) { alert('Não foi possível ligar os avisos: ' + (e.message || e)); }
   }
   function spyAutoQuando(iso) {
     return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -8651,7 +8766,15 @@
     for (let i = 0; i < primeiro; i++) cel += '<div class="dia vazio"></div>';
     for (let d = 1; d <= ndias; d++) {
       const k = `${a}-${pad(m)}-${pad(d)}`, r = spyHist.dias[k];
-      if (!r) { cel += `<div class="dia ${k === hoje ? 'hoje' : ''}"><span class="d">${d}</span></div>`; continue; }
+      if (!r) {
+        // dia entre a primeira leitura e o último dia esperado (hoje só conta depois das 20h30) sem nenhuma leitura
+        const agoraSP = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+        const esperado = new Date(agoraSP.getTime() - (agoraSP.getHours() * 60 + agoraSP.getMinutes() >= 20 * 60 + 30 ? 0 : 864e5)).toLocaleDateString('en-CA');
+        const falta = ch.length && k > ch[0] && k <= esperado;
+        cel += falta ? `<div class="dia sem" title="${spyDiaTxt(k)}: sem leitura"><span class="d">${d}</span><span class="sl">sem leitura</span></div>`
+                     : `<div class="dia ${k === hoje ? 'hoje' : ''}"><span class="d">${d}</span></div>`;
+        continue;
+      }
       const dl = prevDe[k] ? v(k) - v(prevDe[k]) : null;
       cel += `<div class="dia tem ${k === hoje ? 'hoje' : ''}" title="${spyDiaTxt(k)}: ${v(k)} ads ativos${r.fonte === 'manual' ? ' (editado manualmente)' : r.fonte === 'inicial' ? ' (valor inicial)' : ''}"><span class="d">${d}${r.fonte === 'manual' ? ' <span class="mn">manual</span>' : ''}</span><span class="n">${v(k).toLocaleString('pt-BR')}</span>${dl === null ? '<span class="dl eq">início</span>' : `<span class="dl ${cls(dl)}">${dl === 0 ? '=' : (dl > 0 ? '▲ ' : '▼ ') + Math.abs(dl)}</span>`}</div>`;
     }
