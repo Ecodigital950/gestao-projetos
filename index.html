@@ -271,8 +271,16 @@
   .cv2-conex-bloco { border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-top:10px; }
   .cv2-conex-bloco input[type=text], .cv2-conex-bloco input[type=password] { width:100%; box-sizing:border-box; margin-top:6px; }
   .cv2-conex-bloco small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
-  .cv2-colrow { display:flex; align-items:center; gap:8px; padding:5px 2px; }
+  .cv2-colrow { display:flex; align-items:center; gap:8px; padding:5px 2px; border-radius:6px; }
   .cv2-colrow span { flex:1; }
+  .cv2-colrow .cv2-grip { flex:0 0 auto; cursor:grab; color:var(--muted); font-size:16px; line-height:1; padding:0 2px; }
+  .cv2-colrow.drop { background:rgba(96,165,250,.18); }
+  .cv2-sortbar { display:grid; grid-template-columns:repeat(var(--n,10),minmax(70px,1fr)); gap:8px; padding:0 15px; margin-bottom:6px; }
+  .cv2-sh { display:flex; align-items:center; gap:5px; padding:4px 8px; border-radius:6px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); cursor:pointer; user-select:none; border:1px dashed transparent; }
+  .cv2-sh:hover { background:rgba(255,255,255,.06); color:var(--text, #e5e7eb); }
+  .cv2-sh .seta { font-size:12px; opacity:.55; }
+  .cv2-sh.on { color:#60a5fa; } .cv2-sh.on .seta { opacity:1; font-size:14px; font-weight:700; }
+  .cv2-sh.drop { border-color:#60a5fa; background:rgba(96,165,250,.15); }
   .cv2-colrow button { padding:2px 8px; }
   #criativo-texto-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
   #criativo-texto-modal-overlay.aberto { display: flex; }
@@ -1397,7 +1405,7 @@
         <div class="cv2-overlay" id="cv2-col-overlay" onclick="if(event.target===this)cv2FecharColunas()">
           <div class="card" style="max-width:420px;width:96%;">
             <h3 style="margin-top:0;">Colunas</h3>
-            <p class="placeholder">Marque o que aparece e use as setas para mudar a ordem.</p>
+            <p class="placeholder">Marque o que aparece e arraste (⠿) para mudar a ordem. Também dá para arrastar os títulos direto na tela.</p>
             <div id="cv2-col-lista" style="max-height:60vh;overflow:auto;"></div>
             <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="cv2FecharColunas()">Pronto</button></div>
           </div>
@@ -10226,7 +10234,7 @@
   const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
   // nome padrão de ad: "<Ângulo> C1H2" / "<Ângulo> CV2 H3" (prefixo = ângulo)
   const CV2_RE = /^(.*?)\s*\b(CV?\s*\d+\s*H\s*\d+\b.*)$/i;
-  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, cachePer: {}, driveEm: 0, mostrando: null, semDados: false, tentativas: 0, timerRetry: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, drag: null, ordem: (() => { try { return JSON.parse(localStorage.getItem('cv2Ordem') || 'null'); } catch (e) { return null; } })(), cachePer: {}, driveEm: 0, mostrando: null, semDados: false, tentativas: 0, timerRetry: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
 
   // ---- período (fuso de São Paulo) ----
   function cv2Hoje() {
@@ -10502,8 +10510,24 @@
     // agrupa por ângulo mantendo a ordem em que aparecem
     const angulos = [];
     cv2.itens.forEach(it => { if (!angulos.includes(it.angulo)) angulos.push(it.angulo); });
+    // ordenação por métrica (clique no título da coluna): dentro de cada ângulo; vazios ficam por último
+    if (cv2.ordem && cols.some(c => c.k === cv2.ordem.k)) {
+      const k = cv2.ordem.k, d = cv2.ordem.dir === 'asc' ? 1 : -1;
+      const val = it => { const m = cv2Metricas(it); const v = m ? m[k] : null; return v == null || isNaN(v) ? null : v; };
+      cv2.itens = cv2.itens.map((it, i) => ({ it, i, v: val(it) }))
+        .sort((a, b) => (a.v == null && b.v == null) ? a.i - b.i : a.v == null ? 1 : b.v == null ? -1 : ((a.v - b.v) * d || a.i - b.i))
+        .map(x => x.it);
+    }
     const docUrl = cv2.cfg?.doc_id ? `https://docs.google.com/document/d/${cv2.cfg.doc_id}/edit` : null;
     let h = '';
+    // barra de títulos das métricas: clique ordena (↑ menor→maior, ↓ maior→menor, 3º clique tira), arrastar muda a posição
+    if (cv2.itens.length) {
+      h += `<div class="cv2-sortbar" style="--n:${Math.min(cols.length, 12) || 1}">` + cols.map(c => {
+        const on = cv2.ordem && cv2.ordem.k === c.k;
+        const seta = on ? (cv2.ordem.dir === 'asc' ? '↑' : '↓') : '↕';
+        return `<div class="cv2-sh${on ? ' on' : ''}" draggable="true" title="Clique para ordenar · arraste para mudar a posição" onclick="cv2Ordenar('${c.k}')" ondragstart="cv2DragIni(event,'${c.k}')" ondragover="cv2DragSobre(event)" ondragleave="this.classList.remove('drop')" ondrop="cv2Soltar(event,'${c.k}')">${c.l}<span class="seta">${seta}</span></div>`;
+      }).join('') + '</div>';
+    }
     angulos.forEach(ang => {
       h += `<div class="cv2-ang"><div class="cv2-ang-h"><div class="t">${escapeHtml(ang)}</div>${docUrl ? `<a class="cv2-lnk" style="margin-left:auto" href="${docUrl}" target="_blank" rel="noopener">Abrir no Docs ↗</a>` : ''}</div>`;
       cv2.itens.forEach((it, idx) => {
@@ -10653,9 +10677,31 @@
     const p = cv2Prefs();
     document.getElementById('cv2-col-lista').innerHTML = p.ordem.map((k, i) => {
       const c = CV2_COLS.find(x => x.k === k);
-      return `<div class="cv2-colrow"><input type="checkbox" ${p.vis.includes(k) ? 'checked' : ''} onchange="cv2ColVis('${k}',this.checked)"><span>${c.l}</span>`
+      return `<div class="cv2-colrow" draggable="true" ondragstart="cv2DragIni(event,'${k}')" ondragover="cv2DragSobre(event)" ondragleave="this.classList.remove('drop')" ondrop="cv2Soltar(event,'${k}')"><span class="cv2-grip" title="Arraste para mudar a posição">⠿</span><input type="checkbox" ${p.vis.includes(k) ? 'checked' : ''} onchange="cv2ColVis('${k}',this.checked)"><span>${c.l}</span>`
         + `<button type="button" class="secondary" ${i === 0 ? 'disabled' : ''} onclick="cv2ColMover('${k}',-1)">↑</button><button type="button" class="secondary" ${i === p.ordem.length - 1 ? 'disabled' : ''} onclick="cv2ColMover('${k}',1)">↓</button></div>`;
     }).join('');
+  }
+  function cv2Ordenar(k) {
+    const o = cv2.ordem;
+    if (!o || o.k !== k) cv2.ordem = { k, dir: 'asc' };
+    else if (o.dir === 'asc') cv2.ordem = { k, dir: 'desc' };
+    else cv2.ordem = null;
+    try { localStorage.setItem('cv2Ordem', JSON.stringify(cv2.ordem)); } catch (e) {}
+    cv2Render();
+  }
+  // arrastar e soltar (barra de títulos e janela Colunas)
+  function cv2DragIni(e, k) { cv2.drag = k; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', k); } catch (_) {} }
+  function cv2DragSobre(e) { e.preventDefault(); e.currentTarget.classList.add('drop'); }
+  function cv2Soltar(e, alvo) {
+    e.preventDefault(); e.currentTarget.classList.remove('drop');
+    const k = cv2.drag; cv2.drag = null;
+    if (!k || k === alvo) return;
+    const p = cv2Prefs(); const iF = p.ordem.indexOf(k), iA = p.ordem.indexOf(alvo);
+    if (iF < 0 || iA < 0) return;
+    p.ordem.splice(iF, 1);
+    p.ordem.splice(p.ordem.indexOf(alvo) + (iF < iA ? 1 : 0), 0, k);
+    cv2SalvarPrefs(p); cv2Render();
+    if (document.getElementById('cv2-col-overlay').classList.contains('aberto')) cv2RenderColunas();
   }
   function cv2ColVis(k, on) { const p = cv2Prefs(); p.vis = on ? [...new Set([...p.vis, k])] : p.vis.filter(x => x !== k); cv2SalvarPrefs(p); }
   function cv2ColMover(k, d) {
