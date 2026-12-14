@@ -1329,6 +1329,23 @@
               <option value="nao_validado">Não validado</option>
             </select>
           </div>
+          <div style="min-width:150px;">
+            <label>Período</label>
+            <select id="cv2-periodo" onchange="cv2MudarPeriodo()">
+              <option value="tudo">Todo o período</option>
+              <option value="hoje">Hoje</option>
+              <option value="ontem">Ontem</option>
+              <option value="3d">Últimos 3 dias</option>
+              <option value="7d">Últimos 7 dias</option>
+              <option value="mes">Este mês</option>
+              <option value="mes_passado">Mês passado</option>
+              <option value="livre">Período livre…</option>
+            </select>
+          </div>
+          <div id="cv2-livre" style="display:none;gap:6px;align-items:flex-end;">
+            <div><label>De</label><input type="date" id="cv2-de" onchange="cv2MudarPeriodo()"></div>
+            <div><label>Até</label><input type="date" id="cv2-ate" onchange="cv2MudarPeriodo()"></div>
+          </div>
           <div class="cv2-tools">
             <span id="cv2-info" class="cv2-info"></span>
             <button type="button" class="secondary" onclick="cv2Atualizar(true)" title="Buscar de novo agora"><i class="ti ti-refresh"></i> Atualizar</button>
@@ -10204,7 +10221,57 @@
     { k: 'custo_checkout', l: 'Custo IC', f: 'moeda' },
   ];
   const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
-  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+
+  // ---- período (fuso de São Paulo) ----
+  function cv2Hoje() {
+    const [y, m, d] = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  const cv2Ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function cv2Intervalo() {
+    const p = document.getElementById('cv2-periodo').value;
+    const h = cv2Hoje();
+    const add = n => new Date(h.getFullYear(), h.getMonth(), h.getDate() + n);
+    switch (p) {
+      case 'hoje': return { de: cv2Ymd(h), ate: cv2Ymd(h) };
+      case 'ontem': return { de: cv2Ymd(add(-1)), ate: cv2Ymd(add(-1)) };
+      case '3d': return { de: cv2Ymd(add(-2)), ate: cv2Ymd(h) };
+      case '7d': return { de: cv2Ymd(add(-6)), ate: cv2Ymd(h) };
+      case 'mes': return { de: cv2Ymd(new Date(h.getFullYear(), h.getMonth(), 1)), ate: cv2Ymd(h) };
+      case 'mes_passado': return { de: cv2Ymd(new Date(h.getFullYear(), h.getMonth() - 1, 1)), ate: cv2Ymd(new Date(h.getFullYear(), h.getMonth(), 0)) };
+      case 'livre': {
+        const de = document.getElementById('cv2-de').value, ate = document.getElementById('cv2-ate').value;
+        return de && ate ? { de: de <= ate ? de : ate, ate: de <= ate ? ate : de } : null;
+      }
+      default: return null;
+    }
+  }
+  function cv2RestaurarPeriodo() {
+    try {
+      const s = JSON.parse(localStorage.getItem('cv2Periodo') || 'null');
+      if (s && s.p) {
+        document.getElementById('cv2-periodo').value = s.p;
+        document.getElementById('cv2-de').value = s.de || '';
+        document.getElementById('cv2-ate').value = s.ate || '';
+      }
+    } catch (e) {}
+    document.getElementById('cv2-livre').style.display = document.getElementById('cv2-periodo').value === 'livre' ? 'flex' : 'none';
+  }
+  function cv2MudarPeriodo() {
+    const p = document.getElementById('cv2-periodo').value;
+    document.getElementById('cv2-livre').style.display = p === 'livre' ? 'flex' : 'none';
+    try { localStorage.setItem('cv2Periodo', JSON.stringify({ p, de: document.getElementById('cv2-de').value, ate: document.getElementById('cv2-ate').value })); } catch (e) {}
+    if (p === 'livre' && !cv2Intervalo()) return;
+    cv2Atualizar(false);
+  }
+  function cv2RotuloPeriodo() {
+    const sel = document.getElementById('cv2-periodo');
+    const iv = cv2Intervalo();
+    if (sel.value === 'tudo') return 'todo o período';
+    const f = s => s.split('-').reverse().slice(0, 2).join('/');
+    return iv ? (iv.de === iv.ate ? f(iv.de) : f(iv.de) + ' a ' + f(iv.ate)) : '';
+  }
   const cv2Norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const cv2Num = (n, d = 2) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -10250,6 +10317,7 @@
     if (!projectsCache.length) await carregarProjetosSelects();
     cv2PreencherProjetos();
     if (!cv2.projetoId) { document.getElementById('cv2-lista').innerHTML = '<p class="cv2-vazio">Nenhum projeto ainda.</p>'; return; }
+    cv2RestaurarPeriodo();
     await cv2CarregarDados();
     cv2Render();
     cv2Atualizar(false);
@@ -10263,7 +10331,7 @@
     const sel = document.getElementById('criativos-projeto-filtro');
     cv2.projetoId = sel.value || null;
     try { localStorage.setItem('cv2Projeto', cv2.projetoId || ''); } catch (e) {}
-    cv2.ads = {}; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
+    cv2.ads = {}; cv2.existentes = {}; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
     await cv2CarregarDados();
     cv2Render();
     cv2Atualizar(true);
@@ -10300,10 +10368,24 @@
     return itens;
   }
 
+  // O ad "existe" na UTMify (qualquer período) ou já teve números guardados: só então entra na tela.
+  function cv2TemUtmify(it) {
+    const k = cv2Norm(it.ad);
+    return !!(cv2.existentes[k] || cv2.ads[k] || (it.row && it.row.utmify_em));
+  }
+  // true/false se a UTMify informou; null se não sabemos
+  function cv2Ativo(it) {
+    const k = cv2Norm(it.ad);
+    if (cv2.existentes[k]) return !!cv2.existentes[k].ativo;
+    if (cv2.ads[k] && cv2.ads[k].ativo != null) return !!cv2.ads[k].ativo;
+    return null;
+  }
   function cv2Metricas(it) {
-    const live = cv2.ads[cv2Norm(it.ad)];
+    const k = cv2Norm(it.ad);
+    const live = cv2.ads[k];
     let m = null;
     if (live) m = { ...live, _live: true };
+    else if (cv2.existentes[k]) m = { _vazio: true };   // existe, mas sem números no período escolhido
     else if (it.row && it.row.utmify_em) {
       m = {};
       CV2_COLS.forEach(c => { m[c.k] = it.row[c.k] == null ? null : Number(it.row[c.k]); });
@@ -10350,7 +10432,11 @@
     if (!cv2.cfg?.doc_id) av.push('Cole o link do Doc das copys em <b>Conexões</b> para ler as copys aqui.');
     document.getElementById('cv2-aviso').innerHTML = av.length ? `<div class="cv2-aviso">${av.join('<br>')}</div>` : '';
 
-    cv2.itens = cv2MontarItens().filter(it => (!fst || stDe(it) === fst) && (!filtro || cv2Norm(it.ad).includes(filtro)));
+    // só entram na tela os ads que já têm métricas na UTMify; copy sem ad fica só no Doc
+    const todos = cv2MontarItens();
+    const comDados = todos.filter(cv2TemUtmify);
+    cv2.semAd = todos.length - comDados.length;
+    cv2.itens = comDados.filter(it => (!fst || stDe(it) === fst) && (!filtro || cv2Norm(it.ad).includes(filtro)));
 
     // KPIs (somam o que está filtrado na tela)
     let inv = 0, fat = 0, luc = 0, ven = 0;
@@ -10373,7 +10459,8 @@
         const arq = cv2.arquivos[cv2Norm(it.ad)];
         h += `<div class="cv2-cp"><div class="cv2-cp-h"><span class="cv2-cod">${escapeHtml(it.ad)}</span>`
           + `<button type="button" class="cv2-pill" style="background:${st.cor}22;color:${st.cor};" onclick="cv2AbrirStatus(event,${idx})">${st.label} ▾</button>`
-          + (m ? '' : '<span class="cv2-ad sem">sem dados do ad na UTMify ainda</span>')
+          + (cv2Ativo(it) === false ? '<span class="cv2-pill" style="background:#f8717126;color:#f87171;cursor:default;font-weight:600;">Desativado</span>' : '')
+          + (m && m._vazio ? '<span class="cv2-ad sem">sem veiculação nesse período</span>' : '')
           + `<span style="margin-left:auto;">${arq ? `<a class="cv2-lnk" href="${escapeHtml(arq.link)}" target="_blank" rel="noopener">▶ Ver criativo</a>` : '<span class="cv2-lnk off">sem arquivo no Drive com esse nome</span>'}</span></div>`;
         if (m) h += `<div class="cv2-met" style="--n:${Math.min(cols.length, 12) || 1}">${cols.map(c => `<div class="cv2-m"><small>${c.l}</small><b class="${cv2Cor(c, m[c.k])}">${cv2Fmt(c, m[c.k])}</b></div>`).join('')}</div>`;
         h += it.copy
@@ -10383,9 +10470,11 @@
       });
       h += '</div>';
     });
-    lista.innerHTML = h || '<p class="cv2-vazio">Nenhuma copy/ad encontrado. Confira as Conexões ou o filtro.</p>';
+    if (!h) h = (!cv2.carregou && cv2.ocupado) ? '<p class="cv2-vazio">carregando os ads da UTMify…</p>' : '<p class="cv2-vazio">Nenhum ad com métricas na UTMify encontrado. Confira o filtro, o período ou as Conexões.</p>';
+    if (cv2.semAd > 0) h += `<p class="cv2-vazio" style="margin-top:10px;">${cv2.semAd} copy${cv2.semAd > 1 ? 's' : ''} do Doc ainda sem anúncio na UTMify — a gestão delas fica direto no Docs.</p>`;
+    lista.innerHTML = h;
     const info = document.getElementById('cv2-info');
-    if (info) info.textContent = cv2.ocupado ? 'atualizando…' : (cv2.atualizadoEm ? 'UTMify · atualizado ' + new Date(cv2.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+    if (info) info.textContent = cv2.ocupado ? 'atualizando…' : (cv2.atualizadoEm ? 'UTMify · ' + cv2RotuloPeriodo() + ' · atualizado ' + new Date(cv2.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
   }
 
   function cv2LerTudo(idx, el) {
@@ -10430,7 +10519,8 @@
 
   // ---- busca ao vivo ----
   async function cv2Atualizar(forcar) {
-    if (cv2.ocupado || !cv2.projetoId) return;
+    if (!cv2.projetoId) return;
+    if (cv2.ocupado) { cv2.pendente = true; return; }   // pedido novo durante uma busca: refaz logo depois
     cv2.ocupado = true;
     const pid = cv2.projetoId;
     cv2Render();
@@ -10451,9 +10541,11 @@
         }
       }
       if (cv2.cfg?.utmify_dashboard_id) {
-        const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar });
+        const iv = cv2Intervalo();
+        const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar, de: iv ? iv.de : null, ate: iv ? iv.ate : null });
+        cv2.carregou = true;
         if (r.ads) {
-          cv2.ads = r.ads; cv2.atualizadoEm = r.atualizado_em; cv2.erro = null;
+          cv2.ads = r.ads; cv2.existentes = r.existentes || {}; cv2.atualizadoEm = r.atualizado_em; cv2.erro = r.atrasado ? 'limite de chamadas' : null;
           // as linhas guardadas ganharam números novos no servidor — recarrega só elas
           const { data } = await sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at');
           if (data) cv2.rows = data;
@@ -10463,6 +10555,7 @@
     } finally {
       cv2.ocupado = false;
       if (cv2.projetoId === pid) cv2Render();
+      if (cv2.pendente) { cv2.pendente = false; setTimeout(() => cv2Atualizar(false), 0); }
     }
   }
 
