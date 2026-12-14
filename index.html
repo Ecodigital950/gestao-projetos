@@ -10226,7 +10226,7 @@
   const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
   // nome padrão de ad: "<Ângulo> C1H2" / "<Ângulo> CV2 H3" (prefixo = ângulo)
   const CV2_RE = /^(.*?)\s*\b(CV?\s*\d+\s*H\s*\d+\b.*)$/i;
-  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, cachePer: {}, driveEm: 0, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
 
   // ---- período (fuso de São Paulo) ----
   function cv2Hoje() {
@@ -10268,7 +10268,18 @@
     document.getElementById('cv2-livre').style.display = p === 'livre' ? 'flex' : 'none';
     try { localStorage.setItem('cv2Periodo', JSON.stringify({ p, de: document.getElementById('cv2-de').value, ate: document.getElementById('cv2-ate').value })); } catch (e) {}
     if (p === 'livre' && !cv2Intervalo()) return;
+    // período já visto: mostra na hora; só busca de novo se o dado tiver mais de 45 s
+    const c = cv2.cachePer[cv2Chave()];
+    if (c) {
+      cv2.ads = c.ads; cv2.existentes = c.existentes; cv2.resumo = c.resumo; cv2.atualizadoEm = c.atualizadoEm; cv2.erro = null;
+      cv2Render();
+      if (Date.now() - c.t < 45000) return;
+    }
     cv2Atualizar(false);
+  }
+  function cv2Chave() {
+    const iv = cv2Intervalo();
+    return (cv2.projetoId || '') + '|' + (iv ? iv.de + '|' + iv.ate : 'tudo');
   }
   function cv2RotuloPeriodo() {
     const sel = document.getElementById('cv2-periodo');
@@ -10336,7 +10347,7 @@
     const sel = document.getElementById('criativos-projeto-filtro');
     cv2.projetoId = sel.value || null;
     try { localStorage.setItem('cv2Projeto', cv2.projetoId || ''); } catch (e) {}
-    cv2.ads = {}; cv2.existentes = {}; cv2.resumo = null; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
+    cv2.ads = {}; cv2.existentes = {}; cv2.resumo = null; cv2.cachePer = {}; cv2.driveEm = 0; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
     await cv2CarregarDados();
     cv2Render();
     cv2Atualizar(true);
@@ -10507,6 +10518,9 @@
     if (!h) h = (!cv2.carregou && cv2.ocupado) ? '<p class="cv2-vazio">carregando os ads da UTMify…</p>' : '<p class="cv2-vazio">Nenhum ad com métricas na UTMify encontrado. Confira o filtro, o período ou as Conexões.</p>';
     if (cv2.semAd > 0) h += `<p class="cv2-vazio" style="margin-top:10px;">${cv2.semAd} copy${cv2.semAd > 1 ? 's' : ''} do Doc ainda sem anúncio na UTMify — a gestão delas fica direto no Docs.</p>`;
     lista.innerHTML = h;
+    // enquanto busca dados novos, a tela fica levemente apagada (não parece travada nem mostra número velho como se fosse novo)
+    lista.style.opacity = cv2.ocupado ? '.5' : '1';
+    document.getElementById('cv2-kpis').style.opacity = cv2.ocupado ? '.5' : '1';
     const info = document.getElementById('cv2-info');
     if (info) info.textContent = cv2.ocupado ? 'atualizando…' : (cv2.atualizadoEm ? 'UTMify · ' + cv2RotuloPeriodo() + ' · atualizado ' + new Date(cv2.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
   }
@@ -10559,32 +10573,45 @@
     const pid = cv2.projetoId;
     cv2Render();
     try {
-      const st = await cv2Fn('criativos-drive', { acao: 'status', project_id: pid });
-      cv2.google = st.erro ? null : st;
-      if (cv2.google && cv2.google.leitura) {
-        if (cv2.cfg?.doc_id) {
-          const r = await cv2Fn('criativos-drive', { acao: 'ler_doc', project_id: pid });
-          if (r.ok) {
-            const { data } = await sb.from('criativos_copys').select('*').eq('project_id', pid).order('ordem');
-            cv2.copys = data || [];
+      // Doc e pasta do Drive mudam pouco: só relê no botão Atualizar ou se passaram 5 min (troca de período/filtro não refaz)
+      const lerDrive = forcar || !cv2.driveEm || Date.now() - cv2.driveEm > 300000;
+      const tarefas = [];
+      if (lerDrive) {
+        tarefas.push((async () => {
+          const st = await cv2Fn('criativos-drive', { acao: 'status', project_id: pid });
+          cv2.google = st.erro ? null : st;
+          if (cv2.google && cv2.google.leitura) {
+            const [rd, ra] = await Promise.all([
+              cv2.cfg?.doc_id ? cv2Fn('criativos-drive', { acao: 'ler_doc', project_id: pid }) : Promise.resolve(null),
+              cv2.cfg?.drive_pasta_id ? cv2Fn('criativos-drive', { acao: 'achar', project_id: pid, forcar: !!forcar }) : Promise.resolve(null),
+            ]);
+            if (rd && rd.ok) {
+              const { data } = await sb.from('criativos_copys').select('*').eq('project_id', pid).order('ordem');
+              cv2.copys = data || [];
+            }
+            if (ra && ra.arquivos) cv2.arquivos = ra.arquivos;
           }
-        }
-        if (cv2.cfg?.drive_pasta_id) {
-          const r = await cv2Fn('criativos-drive', { acao: 'achar', project_id: pid, forcar: !!forcar });
-          if (r.arquivos) cv2.arquivos = r.arquivos;
-        }
+          cv2.driveEm = Date.now();
+        })().catch(() => {}));
       }
-      if (cv2.cfg?.utmify_dashboard_id) {
+      // a UTMify roda em paralelo com o Drive
+      if (cv2.cfg?.utmify_dashboard_id) tarefas.push((async () => {
         const iv = cv2Intervalo();
+        const chave = cv2Chave();
         const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar, de: iv ? iv.de : null, ate: iv ? iv.ate : null });
         cv2.carregou = true;
         if (r.ads) {
           cv2.ads = r.ads; cv2.existentes = r.existentes || {}; cv2.resumo = r.resumo || null; cv2.atualizadoEm = r.atualizado_em; cv2.erro = r.atrasado ? 'limite de chamadas' : null;
-          // as linhas guardadas ganharam números novos no servidor — recarrega só elas
-          const { data } = await sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at');
-          if (data) cv2.rows = data;
+          if (!r.atrasado) cv2.cachePer[chave] = { ads: cv2.ads, existentes: cv2.existentes, resumo: cv2.resumo, atualizadoEm: cv2.atualizadoEm, t: Date.now() };
+          // só recarrega as linhas guardadas se o servidor gravou números novos nelas
+          if (r.gravou) {
+            const { data } = await sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at');
+            if (data) cv2.rows = data;
+          }
         } else cv2.erro = r.erro === 'falha' ? (r.detalhe || 'falha') : r.erro;
-      } else cv2.erro = cv2.cfg ? 'sem_dashboard' : null;
+      })());
+      await Promise.all(tarefas);
+      if (!cv2.cfg?.utmify_dashboard_id) cv2.erro = cv2.cfg ? 'sem_dashboard' : null;
       if (!cv2.cfg) cv2.erro = 'sem_url_utmify';
     } finally {
       cv2.ocupado = false;
