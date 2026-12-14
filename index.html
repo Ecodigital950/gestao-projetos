@@ -10226,7 +10226,7 @@
   const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
   // nome padrão de ad: "<Ângulo> C1H2" / "<Ângulo> CV2 H3" (prefixo = ângulo)
   const CV2_RE = /^(.*?)\s*\b(CV?\s*\d+\s*H\s*\d+\b.*)$/i;
-  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, cachePer: {}, driveEm: 0, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, cachePer: {}, driveEm: 0, mostrando: null, semDados: false, tentativas: 0, timerRetry: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
 
   // ---- período (fuso de São Paulo) ----
   function cv2Hoje() {
@@ -10272,6 +10272,7 @@
     const c = cv2.cachePer[cv2Chave()];
     if (c) {
       cv2.ads = c.ads; cv2.existentes = c.existentes; cv2.resumo = c.resumo; cv2.atualizadoEm = c.atualizadoEm; cv2.erro = null;
+      cv2.mostrando = cv2Chave(); cv2.semDados = false; cv2.tentativas = 0;
       cv2Render();
       if (Date.now() - c.t < 45000) return;
     }
@@ -10347,7 +10348,7 @@
     const sel = document.getElementById('criativos-projeto-filtro');
     cv2.projetoId = sel.value || null;
     try { localStorage.setItem('cv2Projeto', cv2.projetoId || ''); } catch (e) {}
-    cv2.ads = {}; cv2.existentes = {}; cv2.resumo = null; cv2.cachePer = {}; cv2.driveEm = 0; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
+    cv2.ads = {}; cv2.existentes = {}; cv2.resumo = null; cv2.cachePer = {}; cv2.driveEm = 0; cv2.mostrando = null; cv2.semDados = false; cv2.tentativas = 0; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
     await cv2CarregarDados();
     cv2Render();
     cv2Atualizar(true);
@@ -10453,11 +10454,20 @@
     else if (cv2.erro === 'sem_dashboard') av.push('Escolha o painel da UTMify desse projeto em <b>Conexões</b>.');
     else if (cv2.erro === 'token_invalido') av.push('A UTMify recusou o token (ele pode ter sido excluído). Gere outro token e cole a nova URL em <b>Conexões</b>.');
     else if (/limite de chamadas/i.test(String(cv2.erro))) av.push('A UTMify pediu um respiro (limite de chamadas por minuto). Mostrando o último valor; tento de novo sozinho em 1 minuto.');
-    else if (cv2.erro) av.push('Não consegui buscar a UTMify agora (' + escapeHtml(String(cv2.erro)) + '). Mostrando o último valor guardado.');
+    else if (cv2.erro) av.push('A UTMify não respondeu agora' + (cv2.tentativas < 3 ? '; tento de novo sozinho em alguns segundos.' : '. Clique em Atualizar para tentar de novo.') + (cv2.semDados ? '' : ' Mostrando o último valor.'));
     if (cv2.google && !cv2.google.leitura && (cv2.cfg?.doc_id || cv2.cfg?.drive_pasta_id)) av.push('Falta liberar a leitura do Google (Docs e Drive) em <b>Conexões</b>.');
     if (!cv2.cfg?.doc_id) av.push('Cole o link do Doc das copys em <b>Conexões</b> para ler as copys aqui.');
     document.getElementById('cv2-aviso').innerHTML = av.length ? `<div class="cv2-aviso">${av.join('<br>')}</div>` : '';
 
+    // período novo que falhou: não mostra nada do período anterior
+    if (cv2.semDados) {
+      document.getElementById('cv2-kpis').innerHTML = '';
+      const nr0 = document.getElementById('cv2-nr'); if (nr0) nr0.innerHTML = '';
+      lista.style.opacity = '1';
+      lista.innerHTML = '<p class="cv2-vazio">Os números desse período ainda não chegaram da UTMify.</p>';
+      const inf = document.getElementById('cv2-info'); if (inf) inf.textContent = cv2.ocupado ? 'atualizando…' : '';
+      return;
+    }
     // só entram na tela os ads que já têm métricas na UTMify; copy sem ad fica só no Doc
     const todos = cv2MontarItens();
     const comDados = todos.filter(cv2TemUtmify);
@@ -10598,24 +10608,40 @@
       if (cv2.cfg?.utmify_dashboard_id) tarefas.push((async () => {
         const iv = cv2Intervalo();
         const chave = cv2Chave();
-        const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar, de: iv ? iv.de : null, ate: iv ? iv.ate : null });
+        const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar, de: iv ? iv.de : null, ate: iv ? iv.ate : null, pular_tudo: !forcar && Object.keys(cv2.existentes).length > 0 });
         cv2.carregou = true;
         if (r.ads) {
-          cv2.ads = r.ads; cv2.existentes = r.existentes || {}; cv2.resumo = r.resumo || null; cv2.atualizadoEm = r.atualizado_em; cv2.erro = r.atrasado ? 'limite de chamadas' : null;
+          cv2.ads = r.ads; cv2.existentes = r.existentes || cv2.existentes; cv2.resumo = r.resumo || null; cv2.atualizadoEm = r.atualizado_em; cv2.erro = r.atrasado ? 'limite de chamadas' : null;
+          cv2.mostrando = chave; cv2.semDados = false; if (!r.atrasado) cv2.tentativas = 0;
           if (!r.atrasado) cv2.cachePer[chave] = { ads: cv2.ads, existentes: cv2.existentes, resumo: cv2.resumo, atualizadoEm: cv2.atualizadoEm, t: Date.now() };
           // só recarrega as linhas guardadas se o servidor gravou números novos nelas
           if (r.gravou) {
             const { data } = await sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at');
             if (data) cv2.rows = data;
           }
-        } else cv2.erro = r.erro === 'falha' ? (r.detalhe || 'falha') : r.erro;
+        } else {
+          cv2.erro = r.erro === 'falha' ? (r.detalhe || 'falha') : r.erro;
+          // falhou para um período novo: não deixa números de outro período sob o rótulo errado
+          if (cv2.mostrando !== chave) cv2.semDados = true;
+        }
       })());
       await Promise.all(tarefas);
       if (!cv2.cfg?.utmify_dashboard_id) cv2.erro = cv2.cfg ? 'sem_dashboard' : null;
       if (!cv2.cfg) cv2.erro = 'sem_url_utmify';
+    } catch (e) {
+      // erro de rede/servidor: mesma regra — sem número de outro período
+      cv2.erro = String((e && e.message) || e || 'falha');
+      if (cv2.mostrando !== cv2Chave()) cv2.semDados = true;
     } finally {
       cv2.ocupado = false;
       if (cv2.projetoId === pid) cv2Render();
+      // a UTMify limita chamadas por minuto e às vezes falha: tenta de novo sozinha (até 3 vezes)
+      clearTimeout(cv2.timerRetry);
+      const fatal = ['sem_url_utmify', 'sem_dashboard', 'token_invalido'].includes(cv2.erro);
+      if (cv2.erro && !fatal && (cv2.tentativas || 0) < 3) {
+        cv2.tentativas = (cv2.tentativas || 0) + 1;
+        cv2.timerRetry = setTimeout(() => { const v = document.getElementById('view-criativos'); if (v && v.style.display === 'block') cv2Atualizar(false); }, 25000);
+      }
       if (cv2.pendente) { cv2.pendente = false; setTimeout(() => cv2Atualizar(false), 0); }
     }
   }
