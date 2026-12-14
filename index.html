@@ -1327,6 +1327,8 @@
               <option value="pre_escala">Pré-escala</option>
               <option value="validado">Validado</option>
               <option value="nao_validado">Não validado</option>
+              <option value="_ativos">Veiculando agora</option>
+              <option value="_desativados">Desativados</option>
             </select>
           </div>
           <div style="min-width:150px;">
@@ -1355,6 +1357,7 @@
         </div>
         <div id="cv2-aviso"></div>
         <div class="cv2-kpis" id="cv2-kpis"></div>
+        <div id="cv2-nr"></div>
         <div id="cv2-lista"></div>
 
         <div class="cv2-overlay" id="cv2-conex-overlay" onclick="if(event.target===this)cv2FecharConexoes()">
@@ -10210,18 +10213,20 @@
     { k: 'cpa', l: 'CPA', f: 'moeda' },
     { k: 'roi', l: 'ROI', f: 'dec' },
     { k: 'ticket_medio', l: 'Ticket méd.', f: 'moeda' },
-    { k: 'conversao', l: 'Convers.', f: 'pct' },
+    { k: 'conversao', l: 'Conv. cliques', f: 'pct' },
     { k: 'cliques', l: 'Cliques', f: 'int' },
     { k: 'ctr', l: 'CTR', f: 'pct' },
     { k: 'cpc', l: 'CPC', f: 'moeda' },
     { k: 'cpm', l: 'CPM', f: 'moeda' },
     { k: 'hook_rate', l: 'Hook rate', f: 'pct' },
-    { k: 'retencao_body', l: 'Retenção body', f: 'pct' },
+    { k: 'retencao_body', l: 'Hold rate', f: 'pct' },
     { k: 'checkout', l: 'IC (checkout)', f: 'int' },
     { k: 'custo_checkout', l: 'Custo IC', f: 'moeda' },
   ];
   const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
-  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  // nome padrão de ad: "<Ângulo> C1H2" / "<Ângulo> CV2 H3" (prefixo = ângulo)
+  const CV2_RE = /^(.*?)\s*\b(CV?\s*\d+\s*H\s*\d+\b.*)$/i;
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
 
   // ---- período (fuso de São Paulo) ----
   function cv2Hoje() {
@@ -10331,7 +10336,7 @@
     const sel = document.getElementById('criativos-projeto-filtro');
     cv2.projetoId = sel.value || null;
     try { localStorage.setItem('cv2Projeto', cv2.projetoId || ''); } catch (e) {}
-    cv2.ads = {}; cv2.existentes = {}; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
+    cv2.ads = {}; cv2.existentes = {}; cv2.resumo = null; cv2.carregou = false; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
     await cv2CarregarDados();
     cv2Render();
     cv2Atualizar(true);
@@ -10365,7 +10370,17 @@
       if (usados.has(r.id) || !nome) return;
       itens.push({ angulo: (r.angulo || '').trim() || 'Sem ângulo', ad: nome, row: r, copy: r.copy || '', ordem: 1000 + (r.ordem || 0) });
     });
-    return itens;
+    // todo ad que a UTMify lista no período entra, mesmo sem copy no Doc (nome padrão agrupa pelo ângulo; sem padrão cai em "Sem histórico")
+    const tem = new Set(itens.map(i => cv2Norm(i.ad)));
+    const extras = [];
+    Object.entries(cv2.ads).forEach(([k, a]) => {
+      if (tem.has(k)) return;
+      const mt = CV2_RE.exec(a.nome || '');
+      const ang = mt && mt[1].trim() ? mt[1].trim() : 'Sem histórico';
+      extras.push({ angulo: ang, ad: a.nome, row: null, copy: '', ordem: 2000, extra: true, semPadrao: !mt, ativoUtm: a.ativo });
+    });
+    extras.sort((x, y) => (x.angulo === 'Sem histórico') - (y.angulo === 'Sem histórico') || x.angulo.localeCompare(y.angulo) || x.ad.localeCompare(y.ad));
+    return itens.concat(extras);
   }
 
   // O ad "existe" na UTMify (qualquer período) ou já teve números guardados: só então entra na tela.
@@ -10436,14 +10451,32 @@
     const todos = cv2MontarItens();
     const comDados = todos.filter(cv2TemUtmify);
     cv2.semAd = todos.length - comDados.length;
-    cv2.itens = comDados.filter(it => (!fst || stDe(it) === fst) && (!filtro || cv2Norm(it.ad).includes(filtro)));
+    const passaStatus = it => !fst || (fst === '_ativos' ? cv2Ativo(it) === true : fst === '_desativados' ? cv2Ativo(it) === false : stDe(it) === fst);
+    cv2.itens = comDados.filter(it => passaStatus(it) && (!filtro || cv2Norm(it.ad).includes(filtro)));
 
-    // KPIs (somam o que está filtrado na tela)
-    let inv = 0, fat = 0, luc = 0, ven = 0;
-    cv2.itens.forEach(it => { const m = cv2Metricas(it); if (!m) return; inv += m.investimento || 0; fat += m.faturamento || 0; luc += m.lucro || 0; ven += m.vendas || 0; });
+    // KPIs: sem filtro = totais do painel da UTMify (ads + vendas sem anúncio); com filtro = soma do que está na tela
+    let inv = 0, fat = 0, luc = 0, ven = 0, roas = null, cpa = null;
+    const filtrando = !!(fst || filtro);
+    const rs = cv2.resumo;
+    if (rs && !filtrando && rs.gastos != null && rs.faturamento != null && rs.vendas != null) {
+      inv = rs.gastos; fat = rs.faturamento; luc = rs.lucro != null ? rs.lucro : fat - inv; ven = rs.vendas;
+      roas = rs.roas != null ? rs.roas : (inv ? fat / inv : null); cpa = rs.cpa != null ? rs.cpa : (ven ? inv / ven : null);
+    } else {
+      cv2.itens.forEach(it => { const m = cv2Metricas(it); if (!m) return; inv += m.investimento || 0; fat += m.faturamento || 0; luc += m.lucro || 0; ven += m.vendas || 0; });
+      roas = inv ? fat / inv : null; cpa = ven ? inv / ven : null;
+    }
     const kp = [['Gastos', 'R$ ' + cv2Num(inv), ''], ['Faturamento', 'R$ ' + cv2Num(fat), ''], ['Lucro', 'R$ ' + cv2Num(luc), luc >= 0 ? 'cv2-pos' : 'cv2-neg'],
-      ['ROAS', inv ? cv2Num(fat / inv) + 'x' : '—', inv && fat >= inv ? 'cv2-pos' : (inv ? 'cv2-neg' : '')], ['Vendas', cv2Num(ven, 0), ''], ['CPA', ven ? 'R$ ' + cv2Num(inv / ven) : '—', '']];
+      ['ROAS', roas != null ? cv2Num(roas) + 'x' : '—', roas != null ? (roas >= 1 ? 'cv2-pos' : 'cv2-neg') : ''], ['Vendas', cv2Num(ven, 0), ''], ['CPA', cpa != null ? 'R$ ' + cv2Num(cpa) : '—', '']];
     document.getElementById('cv2-kpis').innerHTML = kp.map(k => `<div class="cv2-kpi"><small>${k[0]}</small><b class="${k[2]}">${k[1]}</b></div>`).join('');
+    // vendas que a UTMify não ligou a nenhum anúncio (já estão nos totais acima)
+    const nr = document.getElementById('cv2-nr');
+    if (nr) {
+      let vAds = 0, fAds = 0; Object.values(cv2.ads).forEach(a => { vAds += a.vendas || 0; fAds += a.faturamento || 0; });
+      const nv = rs && rs.vendas != null ? rs.vendas - vAds : 0, nf = rs && rs.faturamento != null ? rs.faturamento - fAds : 0;
+      nr.innerHTML = (rs && !filtrando && (nv > 0 || nf > 0.005))
+        ? `<div class="cv2-aviso" style="margin-top:-6px;">Sem anúncio (não rastreadas pela UTMify): <b>${cv2Num(Math.max(nv, 0), 0)} venda${nv === 1 ? '' : 's'}</b> · <b>R$ ${cv2Num(Math.max(nf, 0))}</b> — já incluídas nos totais acima.</div>`
+        : (filtrando ? '<div class="cv2-vazio" style="margin:-6px 0 10px;">Totais do filtro aplicado (soma dos ads na tela).</div>' : '');
+    }
 
     // agrupa por ângulo mantendo a ordem em que aparecem
     const angulos = [];
@@ -10460,12 +10493,13 @@
         h += `<div class="cv2-cp"><div class="cv2-cp-h"><span class="cv2-cod">${escapeHtml(it.ad)}</span>`
           + `<button type="button" class="cv2-pill" style="background:${st.cor}22;color:${st.cor};" onclick="cv2AbrirStatus(event,${idx})">${st.label} ▾</button>`
           + (cv2Ativo(it) === false ? '<span class="cv2-pill" style="background:#f8717126;color:#f87171;cursor:default;font-weight:600;">Desativado</span>' : '')
+          + ((it.semPadrao && !it.copy && !arq) ? '<span class="cv2-pill" style="background:#fbbf2426;color:#fbbf24;cursor:default;font-weight:600;" title="Nome fora do padrão, sem copy no Doc e sem arquivo na pasta Criativos">sem histórico</span>' : '')
           + (m && m._vazio ? '<span class="cv2-ad sem">sem veiculação nesse período</span>' : '')
           + `<span style="margin-left:auto;">${arq ? `<a class="cv2-lnk" href="${escapeHtml(arq.link)}" target="_blank" rel="noopener">▶ Ver criativo</a>` : '<span class="cv2-lnk off">sem arquivo no Drive com esse nome</span>'}</span></div>`;
         if (m) h += `<div class="cv2-met" style="--n:${Math.min(cols.length, 12) || 1}">${cols.map(c => `<div class="cv2-m"><small>${c.l}</small><b class="${cv2Cor(c, m[c.k])}">${cv2Fmt(c, m[c.k])}</b></div>`).join('')}</div>`;
         h += it.copy
           ? `<div class="cv2-copy clamp" id="cv2-copy-${idx}">${escapeHtml(it.copy)}</div><span class="cv2-more" onclick="cv2LerTudo(${idx},this)">ler tudo</span>`
-          : '<div class="cv2-copy cv2-vazio">copy ainda não escrita no Doc</div>';
+          : (it.semPadrao ? '' : '<div class="cv2-copy cv2-vazio">copy ainda não escrita no Doc com esse nome</div>');
         h += '</div>';
       });
       h += '</div>';
@@ -10545,7 +10579,7 @@
         const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar, de: iv ? iv.de : null, ate: iv ? iv.ate : null });
         cv2.carregou = true;
         if (r.ads) {
-          cv2.ads = r.ads; cv2.existentes = r.existentes || {}; cv2.atualizadoEm = r.atualizado_em; cv2.erro = r.atrasado ? 'limite de chamadas' : null;
+          cv2.ads = r.ads; cv2.existentes = r.existentes || {}; cv2.resumo = r.resumo || null; cv2.atualizadoEm = r.atualizado_em; cv2.erro = r.atrasado ? 'limite de chamadas' : null;
           // as linhas guardadas ganharam números novos no servidor — recarrega só elas
           const { data } = await sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at');
           if (data) cv2.rows = data;
