@@ -235,6 +235,45 @@
   #tarefa-modal-overlay.aberto { display: flex; }
   #fin-cat-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
   #fin-cat-modal-overlay.aberto { display: flex; }
+  /* ---- Criativos v2 ---- */
+  .cv2-top { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:14px; }
+  .cv2-top label { display:block; font-size:11px; color:var(--muted); margin-bottom:3px; }
+  .cv2-tools { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .cv2-info { font-size:12px; color:var(--muted); }
+  .cv2-kpis { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin-bottom:16px; }
+  .cv2-kpi { background:var(--card); border:1px solid var(--card-border); border-radius:12px; padding:9px 12px; }
+  .cv2-kpi small { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .cv2-kpi b { display:block; font-size:18px; margin-top:2px; }
+  .cv2-pos { color:#34d399; } .cv2-neg { color:#f87171; }
+  .cv2-ang { background:var(--card); border:1px solid var(--card-border); border-radius:12px; margin-bottom:14px; overflow:hidden; }
+  .cv2-ang-h { display:flex; align-items:center; gap:14px; padding:12px 14px; background:rgba(255,255,255,.03); }
+  .cv2-ang-h .t { font-size:16px; font-weight:700; }
+  .cv2-cp { padding:12px 14px; border-top:1px solid var(--card-border); }
+  .cv2-cp-h { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .cv2-cod { background:#a78bfa22; color:#a78bfa; font-weight:700; padding:3px 10px; border-radius:8px; font-size:13px; }
+  .cv2-ad { font-weight:600; }
+  .cv2-ad.sem { color:var(--muted); font-weight:400; font-style:italic; }
+  .cv2-pill { border:0; border-radius:999px; padding:3px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  .cv2-lnk { color:var(--info); text-decoration:none; font-size:12px; white-space:nowrap; cursor:pointer; }
+  .cv2-lnk:hover { text-decoration:underline; }
+  .cv2-lnk.off { color:var(--muted); cursor:default; font-style:italic; }
+  .cv2-met { display:grid; grid-template-columns:repeat(var(--n,10),minmax(70px,1fr)); gap:8px; margin-top:10px; }
+  .cv2-m { background:var(--bg); border:1px solid var(--card-border); border-radius:8px; padding:5px 8px; }
+  .cv2-m small { display:block; color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.03em; }
+  .cv2-m b { font-size:13px; }
+  .cv2-copy { margin-top:10px; color:#cfd5e8; font-size:13.5px; white-space:pre-wrap; background:#11182b; border-left:3px solid #a78bfa; padding:9px 12px; border-radius:0 8px 8px 0; }
+  .cv2-copy.clamp { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .cv2-more { color:var(--info); font-size:12px; cursor:pointer; margin-top:4px; display:inline-block; }
+  .cv2-vazio { color:var(--muted); font-style:italic; }
+  .cv2-aviso { background:#3b2f0b; color:#fbbf24; padding:9px 14px; border-radius:10px; margin-bottom:12px; font-size:13px; }
+  .cv2-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:1000; align-items:flex-start; justify-content:center; padding:40px 16px; overflow-y:auto; }
+  .cv2-overlay.aberto { display:flex; }
+  .cv2-conex-bloco { border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-top:10px; }
+  .cv2-conex-bloco input[type=text], .cv2-conex-bloco input[type=password] { width:100%; box-sizing:border-box; margin-top:6px; }
+  .cv2-conex-bloco small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
+  .cv2-colrow { display:flex; align-items:center; gap:8px; padding:5px 2px; }
+  .cv2-colrow span { flex:1; }
+  .cv2-colrow button { padding:2px 8px; }
   #criativo-texto-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
   #criativo-texto-modal-overlay.aberto { display: flex; }
   #criativo-coluna-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
@@ -1271,31 +1310,77 @@
       </div>
       <div id="view-criativos" class="view">
         <h2>Criativos</h2>
-        <div class="card">
-          <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;">
-            <div style="flex:0 1 220px;min-width:160px;">
-              <label>Projeto</label>
-              <select id="criativos-projeto-filtro" onchange="carregarCriativos()">
-                <option value="">Todos os projetos</option>
-              </select>
+        <div class="cv2-top">
+          <div style="min-width:200px;">
+            <label>Projeto</label>
+            <select id="criativos-projeto-filtro" onchange="cv2TrocarProjeto()"></select>
+          </div>
+          <div style="min-width:220px;">
+            <label>Filtrar por nome do ad</label>
+            <input type="text" id="cv2-filtro" placeholder="ex: Transformação C1H2" oninput="cv2Render()">
+          </div>
+          <div style="min-width:140px;">
+            <label>Status</label>
+            <select id="cv2-fst" onchange="cv2Render()">
+              <option value="">Todos</option>
+              <option value="em_teste">Em teste</option>
+              <option value="pre_escala">Pré-escala</option>
+              <option value="validado">Validado</option>
+              <option value="nao_validado">Não validado</option>
+            </select>
+          </div>
+          <div class="cv2-tools">
+            <span id="cv2-info" class="cv2-info"></span>
+            <button type="button" class="secondary" onclick="cv2Atualizar(true)" title="Buscar de novo agora"><i class="ti ti-refresh"></i> Atualizar</button>
+            <button type="button" class="secondary" onclick="cv2AbrirColunas()"><i class="ti ti-columns"></i> Colunas</button>
+            <button type="button" class="secondary" onclick="cv2AbrirConexoes()"><i class="ti ti-plug-connected"></i> Conexões</button>
+          </div>
+        </div>
+        <div id="cv2-aviso"></div>
+        <div class="cv2-kpis" id="cv2-kpis"></div>
+        <div id="cv2-lista"></div>
+
+        <div class="cv2-overlay" id="cv2-conex-overlay" onclick="if(event.target===this)cv2FecharConexoes()">
+          <div class="card" style="max-width:560px;width:96%;">
+            <h3 style="margin-top:0;">Conexões do Criativos</h3>
+            <p class="placeholder" id="cv2-conex-proj"></p>
+            <div class="cv2-conex-bloco">
+              <b>1. Google (Docs e Drive)</b>
+              <div id="cv2-conex-google"></div>
             </div>
-            <button type="button" onclick="adicionarCriativo()"><i class="ti ti-plus"></i> Novo criativo</button>
-            <button type="button" class="secondary" style="border:1px dashed var(--info); color:var(--info);" onclick="abrirNovaCriativoColunaModal()"><i class="ti ti-plus"></i> Nova categoria</button>
-            <div style="display:flex;align-items:center;gap:4px;">
-              <button type="button" class="secondary" id="criativos-drive-btn" onclick="abrirCriativosDrive()" title="Abrir o Drive do projeto"><i class="ti ti-folder"></i> Drive</button>
-              <i class="ti ti-pencil" id="criativos-drive-editar" style="cursor:pointer;color:var(--muted);font-size:14px;display:none;" title="Editar link do Drive" onclick="editarCriativosDriveUrl(projetoAtualCriativos())"></i>
+            <div class="cv2-conex-bloco">
+              <b>2. Doc das copys</b>
+              <input type="text" id="cv2-doc" placeholder="Cole o link do Google Doc geral">
+              <small id="cv2-doc-st"></small>
+            </div>
+            <div class="cv2-conex-bloco">
+              <b>3. Pasta Criativos no Drive</b>
+              <input type="text" id="cv2-pasta" placeholder="Cole o link da pasta Criativos">
+              <small id="cv2-pasta-st"></small>
+            </div>
+            <div class="cv2-conex-bloco">
+              <b>4. UTMify</b>
+              <input type="password" id="cv2-utm-url" placeholder="Cole aqui a URL gerada do MCP da UTMify" autocomplete="off">
+              <small id="cv2-utm-st"></small>
+              <div style="margin-top:8px;">
+                <label>Painel da UTMify desse projeto</label>
+                <select id="cv2-utm-dash"><option value="">— salve a URL primeiro —</option></select>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+              <button type="button" class="secondary" onclick="cv2FecharConexoes()">Fechar</button>
+              <button type="button" onclick="cv2SalvarConexoes()">Salvar</button>
             </div>
           </div>
         </div>
-        <div class="card criativos-tabela-card">
-          <div class="criativos-tabela-scroll">
-            <table class="criativos-tabela">
-              <colgroup id="criativos-colgroup"></colgroup>
-              <thead id="criativos-thead"></thead>
-              <tbody id="criativos-tbody"></tbody>
-            </table>
+
+        <div class="cv2-overlay" id="cv2-col-overlay" onclick="if(event.target===this)cv2FecharColunas()">
+          <div class="card" style="max-width:420px;width:96%;">
+            <h3 style="margin-top:0;">Colunas</h3>
+            <p class="placeholder">Marque o que aparece e use as setas para mudar a ordem.</p>
+            <div id="cv2-col-lista" style="max-height:60vh;overflow:auto;"></div>
+            <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="cv2FecharColunas()">Pronto</button></div>
           </div>
-          <p class="empty-note" id="criativos-empty" style="display:none;">Nenhum criativo cadastrado ainda.</p>
         </div>
       </div>
       <div id="view-spy" class="view">
@@ -5015,8 +5100,11 @@
     if (!d) return;
     q.delete('drive');
     history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
-    if (currentPermissions.has('configuracoes')) showView('configuracoes');
-    alert(d === 'ok' ? 'Google Drive conectado!' : d === 'cancelado' ? 'Conexão cancelada.' : 'Não foi possível conectar o Drive. Tente de novo.');
+    const voltaCriativos = sessionStorage.getItem('cv2_voltar') === '1';
+    sessionStorage.removeItem('cv2_voltar');
+    if (voltaCriativos && currentPermissions.has('criativos')) showView('criativos');
+    else if (currentPermissions.has('configuracoes')) showView('configuracoes');
+    alert(d === 'ok' ? (voltaCriativos ? 'Google liberado para ler Docs e Drive!' : 'Google Drive conectado!') : d === 'cancelado' ? 'Conexão cancelada.' : 'Não foi possível conectar o Drive. Tente de novo.');
   }
   function driveIrConfig() { fecharTarefaModal(); fecharArquivosProjeto(); showView('configuracoes'); }
 
@@ -10091,7 +10179,389 @@
     if (valor) window.open(valor, '_blank', 'noopener');
   }
 
+  // =====================================================================
+  // CRIATIVOS v2 — Ângulo (aba do Doc) > copy/hook (C1H1...) com métricas
+  // da UTMify ao vivo, copy lida do Google Doc e arquivo achado no Drive
+  // pelo nome do ad. Status é o único dado digitado à mão.
+  // =====================================================================
+  const CV2_COLS = [
+    { k: 'investimento', l: 'Gastos', f: 'moeda' },
+    { k: 'faturamento', l: 'Faturam.', f: 'moeda' },
+    { k: 'lucro', l: 'Lucro', f: 'moeda', cor: 'sinal' },
+    { k: 'roas', l: 'ROAS', f: 'x', cor: 'roas' },
+    { k: 'vendas', l: 'Vendas', f: 'int' },
+    { k: 'cpa', l: 'CPA', f: 'moeda' },
+    { k: 'roi', l: 'ROI', f: 'dec' },
+    { k: 'ticket_medio', l: 'Ticket méd.', f: 'moeda' },
+    { k: 'conversao', l: 'Convers.', f: 'pct' },
+    { k: 'cliques', l: 'Cliques', f: 'int' },
+    { k: 'ctr', l: 'CTR', f: 'pct' },
+    { k: 'cpc', l: 'CPC', f: 'moeda' },
+    { k: 'cpm', l: 'CPM', f: 'moeda' },
+    { k: 'hook_rate', l: 'Hook rate', f: 'pct' },
+    { k: 'retencao_body', l: 'Retenção body', f: 'pct' },
+    { k: 'checkout', l: 'IC (checkout)', f: 'int' },
+    { k: 'custo_checkout', l: 'Custo IC', f: 'moeda' },
+  ];
+  const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  const cv2Norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const cv2Num = (n, d = 2) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  function cv2Prefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem('cv2Colunas') || 'null');
+      if (p && Array.isArray(p.ordem) && Array.isArray(p.vis)) {
+        const todas = CV2_COLS.map(c => c.k);
+        const ordem = p.ordem.filter(k => todas.includes(k));
+        todas.forEach(k => { if (!ordem.includes(k)) ordem.push(k); });
+        return { ordem, vis: p.vis.filter(k => todas.includes(k)) };
+      }
+    } catch (e) {}
+    const ordem = CV2_COLS.map(c => c.k);
+    return { ordem, vis: CV2_PADRAO.slice() };
+  }
+  function cv2SalvarPrefs(p) { try { localStorage.setItem('cv2Colunas', JSON.stringify(p)); } catch (e) {} }
+
+  async function cv2Fn(nome, body) {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return { erro: 'nao_autenticado' };
+    try {
+      const r = await fetch(SUPABASE_URL + '/functions/v1/' + nome, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token, 'apikey': SUPABASE_ANON_KEY },
+        body: JSON.stringify(body)
+      });
+      return await r.json().catch(() => ({ erro: 'resposta_invalida' }));
+    } catch (e) { return { erro: 'rede' }; }
+  }
+
+  function cv2PreencherProjetos() {
+    const sel = document.getElementById('criativos-projeto-filtro');
+    if (!sel) return;
+    const salvo = (() => { try { return localStorage.getItem('cv2Projeto'); } catch (e) { return null; } })();
+    const atual = sel.value || salvo;
+    sel.innerHTML = projectsKanbanCache.map(p => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('');
+    if (atual && projectsKanbanCache.some(p => p.id === atual)) sel.value = atual;
+    cv2.projetoId = sel.value || null;
+  }
+
   async function carregarCriativos() {
+    if (!projectsCache.length) await carregarProjetosSelects();
+    cv2PreencherProjetos();
+    if (!cv2.projetoId) { document.getElementById('cv2-lista').innerHTML = '<p class="cv2-vazio">Nenhum projeto ainda.</p>'; return; }
+    await cv2CarregarDados();
+    cv2Render();
+    cv2Atualizar(false);
+    if (!cv2.timer) cv2.timer = setInterval(() => {
+      const v = document.getElementById('view-criativos');
+      if (v && v.style.display === 'block' && !document.hidden) cv2Atualizar(false);
+    }, 60000);
+  }
+
+  async function cv2TrocarProjeto() {
+    const sel = document.getElementById('criativos-projeto-filtro');
+    cv2.projetoId = sel.value || null;
+    try { localStorage.setItem('cv2Projeto', cv2.projetoId || ''); } catch (e) {}
+    cv2.ads = {}; cv2.arquivos = {}; cv2.erro = null; cv2.atualizadoEm = null;
+    await cv2CarregarDados();
+    cv2Render();
+    cv2Atualizar(true);
+  }
+
+  async function cv2CarregarDados() {
+    const pid = cv2.projetoId;
+    const [c1, c2, c3] = await Promise.all([
+      sb.from('criativos_config').select('*').eq('project_id', pid).maybeSingle(),
+      sb.from('criativos_copys').select('*').eq('project_id', pid).order('ordem'),
+      sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at'),
+    ]);
+    cv2.cfg = c1.data || null;
+    cv2.copys = c2.data || [];
+    cv2.rows = c3.data || [];
+  }
+
+  function cv2MontarItens() {
+    const porNome = {};
+    cv2.rows.forEach(r => { if ((r.nome_criativo || '').trim()) porNome[cv2Norm(r.nome_criativo)] = r; });
+    const usados = new Set();
+    const itens = [];
+    cv2.copys.forEach(cp => {
+      const ad = `${cp.angulo} ${cp.codigo}`;
+      const row = porNome[cv2Norm(ad)] || null;
+      if (row) usados.add(row.id);
+      itens.push({ angulo: cp.angulo, ad, row, copy: cp.texto || '', ordem: cp.ordem || 0 });
+    });
+    cv2.rows.forEach(r => {
+      const nome = (r.nome_criativo || '').trim();
+      if (usados.has(r.id) || !nome) return;
+      itens.push({ angulo: (r.angulo || '').trim() || 'Sem ângulo', ad: nome, row: r, copy: r.copy || '', ordem: 1000 + (r.ordem || 0) });
+    });
+    return itens;
+  }
+
+  function cv2Metricas(it) {
+    const live = cv2.ads[cv2Norm(it.ad)];
+    let m = null;
+    if (live) m = { ...live, _live: true };
+    else if (it.row && it.row.utmify_em) {
+      m = {};
+      CV2_COLS.forEach(c => { m[c.k] = it.row[c.k] == null ? null : Number(it.row[c.k]); });
+      m._velho = true;
+    }
+    if (m && m.roas == null && m.investimento) m.roas = m.faturamento / m.investimento;
+    return m;
+  }
+
+  function cv2Fmt(c, v) {
+    if (v == null || isNaN(v)) return '—';
+    switch (c.f) {
+      case 'moeda': return 'R$ ' + cv2Num(v, 2);
+      case 'pct': return cv2Num(v, 1) + '%';
+      case 'x': return cv2Num(v, 2) + 'x';
+      case 'dec': return cv2Num(v, 2);
+      default: return cv2Num(v, 0);
+    }
+  }
+  function cv2Cor(c, v) {
+    if (v == null || isNaN(v)) return '';
+    if (c.cor === 'sinal') return v >= 0 ? 'cv2-pos' : 'cv2-neg';
+    if (c.cor === 'roas') return v >= 1 ? 'cv2-pos' : 'cv2-neg';
+    return '';
+  }
+
+  function cv2Render() {
+    const lista = document.getElementById('cv2-lista');
+    if (!lista) return;
+    const filtro = cv2Norm(document.getElementById('cv2-filtro').value);
+    const fst = document.getElementById('cv2-fst').value;
+    const stDe = it => (it.row && it.row.status) || 'em_teste';
+    const prefs = cv2Prefs();
+    const cols = prefs.ordem.filter(k => prefs.vis.includes(k)).map(k => CV2_COLS.find(c => c.k === k));
+
+    // avisos de configuração
+    const av = [];
+    if (cv2.erro === 'sem_url_utmify') av.push('Falta colar a URL do MCP da UTMify em <b>Conexões</b>.');
+    else if (cv2.erro === 'sem_dashboard') av.push('Escolha o painel da UTMify desse projeto em <b>Conexões</b>.');
+    else if (cv2.erro === 'token_invalido') av.push('A UTMify recusou o token (ele pode ter sido excluído). Gere outro token e cole a nova URL em <b>Conexões</b>.');
+    else if (cv2.erro) av.push('Não consegui buscar a UTMify agora (' + escapeHtml(String(cv2.erro)) + '). Mostrando o último valor guardado.');
+    if (cv2.google && !cv2.google.leitura && (cv2.cfg?.doc_id || cv2.cfg?.drive_pasta_id)) av.push('Falta liberar a leitura do Google (Docs e Drive) em <b>Conexões</b>.');
+    if (!cv2.cfg?.doc_id) av.push('Cole o link do Doc das copys em <b>Conexões</b> para ler as copys aqui.');
+    document.getElementById('cv2-aviso').innerHTML = av.length ? `<div class="cv2-aviso">${av.join('<br>')}</div>` : '';
+
+    cv2.itens = cv2MontarItens().filter(it => (!fst || stDe(it) === fst) && (!filtro || cv2Norm(it.ad).includes(filtro)));
+
+    // KPIs (somam o que está filtrado na tela)
+    let inv = 0, fat = 0, luc = 0, ven = 0;
+    cv2.itens.forEach(it => { const m = cv2Metricas(it); if (!m) return; inv += m.investimento || 0; fat += m.faturamento || 0; luc += m.lucro || 0; ven += m.vendas || 0; });
+    const kp = [['Gastos', 'R$ ' + cv2Num(inv), ''], ['Faturamento', 'R$ ' + cv2Num(fat), ''], ['Lucro', 'R$ ' + cv2Num(luc), luc >= 0 ? 'cv2-pos' : 'cv2-neg'],
+      ['ROAS', inv ? cv2Num(fat / inv) + 'x' : '—', inv && fat >= inv ? 'cv2-pos' : (inv ? 'cv2-neg' : '')], ['Vendas', cv2Num(ven, 0), ''], ['CPA', ven ? 'R$ ' + cv2Num(inv / ven) : '—', '']];
+    document.getElementById('cv2-kpis').innerHTML = kp.map(k => `<div class="cv2-kpi"><small>${k[0]}</small><b class="${k[2]}">${k[1]}</b></div>`).join('');
+
+    // agrupa por ângulo mantendo a ordem em que aparecem
+    const angulos = [];
+    cv2.itens.forEach(it => { if (!angulos.includes(it.angulo)) angulos.push(it.angulo); });
+    const docUrl = cv2.cfg?.doc_id ? `https://docs.google.com/document/d/${cv2.cfg.doc_id}/edit` : null;
+    let h = '';
+    angulos.forEach(ang => {
+      h += `<div class="cv2-ang"><div class="cv2-ang-h"><div class="t">${escapeHtml(ang)}</div>${docUrl ? `<a class="cv2-lnk" style="margin-left:auto" href="${docUrl}" target="_blank" rel="noopener">Abrir no Docs ↗</a>` : ''}</div>`;
+      cv2.itens.forEach((it, idx) => {
+        if (it.angulo !== ang) return;
+        const m = cv2Metricas(it);
+        const st = CRIATIVO_STATUS.find(s => s.id === stDe(it)) || CRIATIVO_STATUS[0];
+        const arq = cv2.arquivos[cv2Norm(it.ad)];
+        h += `<div class="cv2-cp"><div class="cv2-cp-h"><span class="cv2-cod">${escapeHtml(it.ad)}</span>`
+          + `<button type="button" class="cv2-pill" style="background:${st.cor}22;color:${st.cor};" onclick="cv2AbrirStatus(event,${idx})">${st.label} ▾</button>`
+          + (m ? '' : '<span class="cv2-ad sem">sem dados do ad na UTMify ainda</span>')
+          + `<span style="margin-left:auto;">${arq ? `<a class="cv2-lnk" href="${escapeHtml(arq.link)}" target="_blank" rel="noopener">▶ Ver criativo</a>` : '<span class="cv2-lnk off">sem arquivo no Drive com esse nome</span>'}</span></div>`;
+        if (m) h += `<div class="cv2-met" style="--n:${Math.min(cols.length, 12) || 1}">${cols.map(c => `<div class="cv2-m"><small>${c.l}</small><b class="${cv2Cor(c, m[c.k])}">${cv2Fmt(c, m[c.k])}</b></div>`).join('')}</div>`;
+        h += it.copy
+          ? `<div class="cv2-copy clamp" id="cv2-copy-${idx}">${escapeHtml(it.copy)}</div><span class="cv2-more" onclick="cv2LerTudo(${idx},this)">ler tudo</span>`
+          : '<div class="cv2-copy cv2-vazio">copy ainda não escrita no Doc</div>';
+        h += '</div>';
+      });
+      h += '</div>';
+    });
+    lista.innerHTML = h || '<p class="cv2-vazio">Nenhuma copy/ad encontrado. Confira as Conexões ou o filtro.</p>';
+    const info = document.getElementById('cv2-info');
+    if (info) info.textContent = cv2.ocupado ? 'atualizando…' : (cv2.atualizadoEm ? 'UTMify · atualizado ' + new Date(cv2.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+  }
+
+  function cv2LerTudo(idx, el) {
+    const box = document.getElementById('cv2-copy-' + idx);
+    if (!box) return;
+    box.classList.toggle('clamp');
+    el.textContent = box.classList.contains('clamp') ? 'ler tudo' : 'recolher';
+  }
+
+  // ---- status (único campo manual) ----
+  function cv2AbrirStatus(ev, idx) {
+    ev.stopPropagation();
+    cv2FecharStatus();
+    const pop = document.createElement('div');
+    pop.id = 'cv2-status-pop';
+    pop.style.cssText = 'position:fixed;z-index:1100;background:var(--card);border:1px solid var(--card-border);border-radius:10px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.4);';
+    pop.innerHTML = CRIATIVO_STATUS.map(s => `<div style="padding:6px 12px;cursor:pointer;color:${s.cor};border-radius:6px;" onmouseover="this.style.background='rgba(255,255,255,.06)'" onmouseout="this.style.background=''" onclick="cv2SetStatus(${idx},'${s.id}')">${s.label}</div>`).join('');
+    const r = ev.currentTarget.getBoundingClientRect();
+    pop.style.left = Math.round(r.left) + 'px';
+    pop.style.top = Math.round(r.bottom + 4) + 'px';
+    document.body.appendChild(pop);
+  }
+  function cv2FecharStatus() { const p = document.getElementById('cv2-status-pop'); if (p) p.remove(); }
+  document.addEventListener('click', cv2FecharStatus);
+  document.addEventListener('scroll', cv2FecharStatus, true);
+
+  async function cv2SetStatus(idx, statusId) {
+    cv2FecharStatus();
+    const it = cv2.itens[idx];
+    if (!it) return;
+    if (it.row) {
+      const { error } = await sb.from('criativos').update({ status: statusId }).eq('id', it.row.id);
+      if (error) { alert('Erro ao salvar o status: ' + error.message); return; }
+      it.row.status = statusId;
+    } else {
+      const { data, error } = await sb.from('criativos').insert({ project_id: cv2.projetoId, nome_criativo: it.ad, angulo: it.angulo, status: statusId, ordem: 0 }).select().single();
+      if (error) { alert('Erro ao salvar o status: ' + error.message); return; }
+      cv2.rows.push(data);
+    }
+    cv2Render();
+  }
+
+  // ---- busca ao vivo ----
+  async function cv2Atualizar(forcar) {
+    if (cv2.ocupado || !cv2.projetoId) return;
+    cv2.ocupado = true;
+    const pid = cv2.projetoId;
+    cv2Render();
+    try {
+      const st = await cv2Fn('criativos-drive', { acao: 'status', project_id: pid });
+      cv2.google = st.erro ? null : st;
+      if (cv2.google && cv2.google.leitura) {
+        if (cv2.cfg?.doc_id) {
+          const r = await cv2Fn('criativos-drive', { acao: 'ler_doc', project_id: pid });
+          if (r.ok) {
+            const { data } = await sb.from('criativos_copys').select('*').eq('project_id', pid).order('ordem');
+            cv2.copys = data || [];
+          }
+        }
+        if (cv2.cfg?.drive_pasta_id) {
+          const r = await cv2Fn('criativos-drive', { acao: 'achar', project_id: pid, forcar: !!forcar });
+          if (r.arquivos) cv2.arquivos = r.arquivos;
+        }
+      }
+      if (cv2.cfg?.utmify_dashboard_id) {
+        const r = await cv2Fn('criativos-utmify', { acao: 'metricas', project_id: pid, forcar: !!forcar });
+        if (r.ads) {
+          cv2.ads = r.ads; cv2.atualizadoEm = r.atualizado_em; cv2.erro = null;
+          // as linhas guardadas ganharam números novos no servidor — recarrega só elas
+          const { data } = await sb.from('criativos').select('*').eq('project_id', pid).order('ordem').order('created_at');
+          if (data) cv2.rows = data;
+        } else cv2.erro = r.erro === 'falha' ? (r.detalhe || 'falha') : r.erro;
+      } else cv2.erro = cv2.cfg ? 'sem_dashboard' : null;
+      if (!cv2.cfg) cv2.erro = 'sem_url_utmify';
+    } finally {
+      cv2.ocupado = false;
+      if (cv2.projetoId === pid) cv2Render();
+    }
+  }
+
+  // ---- colunas ----
+  function cv2AbrirColunas() { cv2RenderColunas(); document.getElementById('cv2-col-overlay').classList.add('aberto'); }
+  function cv2FecharColunas() { document.getElementById('cv2-col-overlay').classList.remove('aberto'); cv2Render(); }
+  function cv2RenderColunas() {
+    const p = cv2Prefs();
+    document.getElementById('cv2-col-lista').innerHTML = p.ordem.map((k, i) => {
+      const c = CV2_COLS.find(x => x.k === k);
+      return `<div class="cv2-colrow"><input type="checkbox" ${p.vis.includes(k) ? 'checked' : ''} onchange="cv2ColVis('${k}',this.checked)"><span>${c.l}</span>`
+        + `<button type="button" class="secondary" ${i === 0 ? 'disabled' : ''} onclick="cv2ColMover('${k}',-1)">↑</button><button type="button" class="secondary" ${i === p.ordem.length - 1 ? 'disabled' : ''} onclick="cv2ColMover('${k}',1)">↓</button></div>`;
+    }).join('');
+  }
+  function cv2ColVis(k, on) { const p = cv2Prefs(); p.vis = on ? [...new Set([...p.vis, k])] : p.vis.filter(x => x !== k); cv2SalvarPrefs(p); }
+  function cv2ColMover(k, d) {
+    const p = cv2Prefs(); const i = p.ordem.indexOf(k); const j = i + d;
+    if (j < 0 || j >= p.ordem.length) return;
+    [p.ordem[i], p.ordem[j]] = [p.ordem[j], p.ordem[i]];
+    cv2SalvarPrefs(p); cv2RenderColunas();
+  }
+
+  // ---- conexões ----
+  const cv2IdDe = (txt, re) => { txt = (txt || '').trim(); if (!txt) return null; const m = txt.match(re); return m ? m[1] : (/^[\w-]{20,}$/.test(txt) ? txt : null); };
+
+  async function cv2AbrirConexoes() {
+    const p = projectsKanbanCache.find(x => x.id === cv2.projetoId);
+    document.getElementById('cv2-conex-proj').textContent = p ? 'Projeto: ' + p.nome : '';
+    document.getElementById('cv2-doc').value = cv2.cfg?.doc_id ? 'https://docs.google.com/document/d/' + cv2.cfg.doc_id + '/edit' : '';
+    document.getElementById('cv2-pasta').value = cv2.cfg?.drive_pasta_id ? 'https://drive.google.com/drive/folders/' + cv2.cfg.drive_pasta_id : '';
+    document.getElementById('cv2-utm-url').value = '';
+    document.getElementById('cv2-doc-st').textContent = cv2.cfg?.copys_sync_em ? 'Última leitura: ' + new Date(cv2.cfg.copys_sync_em).toLocaleString('pt-BR') : '';
+    document.getElementById('cv2-pasta-st').textContent = '';
+    document.getElementById('cv2-conex-overlay').classList.add('aberto');
+    const g = document.getElementById('cv2-conex-google');
+    g.innerHTML = '<small>verificando…</small>';
+    const st = await cv2Fn('criativos-drive', { acao: 'status', project_id: cv2.projetoId });
+    cv2.google = st.erro ? null : st;
+    if (st.leitura) g.innerHTML = '<span style="color:#34d399;"><i class="ti ti-circle-check"></i> Leitura de Docs e Drive liberada</span>';
+    else g.innerHTML = `<small>${st.conectado ? 'O Drive está conectado, mas falta liberar a leitura de Docs e Drive.' : 'Google ainda não conectado.'}</small>`
+      + `<div style="margin-top:6px;"><button type="button" onclick="cv2LiberarGoogle()"><i class="ti ti-brand-google"></i> ${st.conectado ? 'Liberar leitura' : 'Conectar Google'}</button></div>`;
+    const { data: seg } = await sb.rpc('criativos_segredo_status');
+    const tem = Array.isArray(seg) ? seg[0]?.url_definida : seg?.url_definida;
+    document.getElementById('cv2-utm-st').textContent = tem ? 'URL já salva no servidor (não aparece por segurança). Cole outra só se quiser trocar.' : 'Em UTMify > Avançado > Integração MCP, crie um token chamado "Gestor" e cole aqui a URL gerada.';
+    if (tem) await cv2CarregarDashboards();
+  }
+  function cv2FecharConexoes() { document.getElementById('cv2-conex-overlay').classList.remove('aberto'); }
+
+  async function cv2CarregarDashboards() {
+    const sel = document.getElementById('cv2-utm-dash');
+    sel.innerHTML = '<option value="">carregando…</option>';
+    const r = await cv2Fn('criativos-utmify', { acao: 'dashboards' });
+    if (r.erro || !r.dashboards) {
+      sel.innerHTML = '<option value="">não foi possível listar os painéis</option>';
+      document.getElementById('cv2-utm-st').textContent = r.erro === 'token_invalido' ? 'A UTMify recusou esse token. Gere outro e cole a nova URL.' : 'Não consegui listar os painéis (' + (r.detalhe || r.erro || 'erro') + ').';
+      return false;
+    }
+    sel.innerHTML = '<option value="">— escolha —</option>' + r.dashboards.map(d => `<option value="${escapeHtml(String(d.id))}">${escapeHtml(d.nome)}</option>`).join('');
+    if (cv2.cfg?.utmify_dashboard_id) sel.value = cv2.cfg.utmify_dashboard_id;
+    return true;
+  }
+
+  async function cv2LiberarGoogle() {
+    try {
+      sessionStorage.setItem('cv2_voltar', '1');
+      const r = await driveChamar({ acao: 'autorizar', leitura: true, volta: location.origin + location.pathname });
+      location.href = r.url;
+    } catch (e) {
+      sessionStorage.removeItem('cv2_voltar');
+      alert(e.codigo === 'apenas_dono' ? 'Só o dono do espaço pode liberar o Google.' : 'Não foi possível iniciar: ' + e.message);
+    }
+  }
+
+  async function cv2SalvarConexoes() {
+    const urlUtm = document.getElementById('cv2-utm-url').value.trim();
+    if (urlUtm) {
+      const { error } = await sb.rpc('criativos_salvar_segredo', { p_url: urlUtm });
+      if (error) { alert('Erro ao salvar a URL da UTMify: ' + error.message); return; }
+      document.getElementById('cv2-utm-url').value = '';
+      const ok = await cv2CarregarDashboards();
+      if (ok) document.getElementById('cv2-utm-st').textContent = 'URL salva. Escolha o painel desse projeto e clique em Salvar de novo.';
+      if (!document.getElementById('cv2-utm-dash').value) return;
+    }
+    const docTxt = document.getElementById('cv2-doc').value, pastaTxt = document.getElementById('cv2-pasta').value;
+    const doc_id = cv2IdDe(docTxt, /\/d\/([\w-]+)/);
+    const drive_pasta_id = cv2IdDe(pastaTxt, /folders\/([\w-]+)/);
+    if (docTxt.trim() && !doc_id) { alert('Não reconheci o link do Doc.'); return; }
+    if (pastaTxt.trim() && !drive_pasta_id) { alert('Não reconheci o link da pasta.'); return; }
+    const dash = document.getElementById('cv2-utm-dash').value || null;
+    const { error } = await sb.from('criativos_config').upsert({
+      project_id: cv2.projetoId, doc_id, drive_pasta_id, utmify_dashboard_id: dash, updated_at: new Date().toISOString()
+    }, { onConflict: 'project_id' });
+    if (error) { alert('Erro ao salvar: ' + error.message); return; }
+    cv2FecharConexoes();
+    await cv2CarregarDados();
+    cv2Render();
+    cv2Atualizar(true);
+  }
+
+  async function carregarCriativosLegado() {
     if (!projectsCache.length) await carregarProjetosSelects();
     await carregarCriativosColunas();
     preencherCriativosProjetoFiltro();
