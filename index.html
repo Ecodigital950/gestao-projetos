@@ -10344,6 +10344,7 @@
     if (cv2.erro === 'sem_url_utmify') av.push('Falta colar a URL do MCP da UTMify em <b>Conexões</b>.');
     else if (cv2.erro === 'sem_dashboard') av.push('Escolha o painel da UTMify desse projeto em <b>Conexões</b>.');
     else if (cv2.erro === 'token_invalido') av.push('A UTMify recusou o token (ele pode ter sido excluído). Gere outro token e cole a nova URL em <b>Conexões</b>.');
+    else if (/limite de chamadas/i.test(String(cv2.erro))) av.push('A UTMify pediu um respiro (limite de chamadas por minuto). Mostrando o último valor; tento de novo sozinho em 1 minuto.');
     else if (cv2.erro) av.push('Não consegui buscar a UTMify agora (' + escapeHtml(String(cv2.erro)) + '). Mostrando o último valor guardado.');
     if (cv2.google && !cv2.google.leitura && (cv2.cfg?.doc_id || cv2.cfg?.drive_pasta_id)) av.push('Falta liberar a leitura do Google (Docs e Drive) em <b>Conexões</b>.');
     if (!cv2.cfg?.doc_id) av.push('Cole o link do Doc das copys em <b>Conexões</b> para ler as copys aqui.');
