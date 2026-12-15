@@ -271,6 +271,19 @@
   .cv2-conex-bloco { border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-top:10px; }
   .cv2-conex-bloco input[type=text], .cv2-conex-bloco input[type=password] { width:100%; box-sizing:border-box; margin-top:6px; }
   .cv2-conex-bloco small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
+  .cv2-cal { position:absolute; top:100%; left:0; z-index:60; margin-top:6px; width:290px; background:#161d33; border:1px solid var(--card-border); border-radius:12px; padding:12px; box-shadow:0 14px 34px rgba(0,0,0,.55); }
+  .cv2-cal-h { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-weight:600; font-size:14px; text-transform:capitalize; }
+  .cv2-cal-h button { padding:2px 10px; }
+  .cv2-cal-g { display:grid; grid-template-columns:repeat(7,1fr); gap:2px 0; text-align:center; }
+  .cv2-cal-w { font-size:10px; color:var(--muted); padding:4px 0; text-transform:uppercase; }
+  .cv2-cd { padding:8px 0; font-size:13px; cursor:pointer; border-radius:6px; user-select:none; }
+  .cv2-cd:hover { background:rgba(96,165,250,.25); }
+  .cv2-cd.dis { opacity:.28; pointer-events:none; }
+  .cv2-cd.vazio { pointer-events:none; }
+  .cv2-cd.in { background:rgba(96,165,250,.2); border-radius:0; }
+  .cv2-cd.sel { background:#3b82f6; color:#fff; font-weight:700; }
+  .cv2-cd.hoje { box-shadow:inset 0 0 0 1px #60a5fa; }
+  .cv2-cal-f { margin-top:8px; font-size:11px; color:var(--muted); }
   .cv2-colrow { display:flex; align-items:center; gap:8px; padding:5px 2px; border-radius:6px; }
   .cv2-colrow span { flex:1; }
   .cv2-colrow .cv2-grip { flex:0 0 auto; cursor:grab; color:var(--muted); font-size:16px; line-height:1; padding:0 2px; }
@@ -1341,7 +1354,7 @@
           </div>
           <div style="min-width:150px;">
             <label>Período</label>
-            <select id="cv2-periodo" onchange="cv2MudarPeriodo()">
+            <select id="cv2-periodo" onchange="cv2TrocouPeriodo()">
               <option value="tudo">Todo o período</option>
               <option value="hoje">Hoje</option>
               <option value="ontem">Ontem</option>
@@ -1352,9 +1365,11 @@
               <option value="livre">Período livre…</option>
             </select>
           </div>
-          <div id="cv2-livre" style="display:none;gap:6px;align-items:flex-end;">
-            <div><label>De</label><input type="date" id="cv2-de" onchange="cv2MudarPeriodo()"></div>
-            <div><label>Até</label><input type="date" id="cv2-ate" onchange="cv2MudarPeriodo()"></div>
+          <div id="cv2-livre" style="display:none;position:relative;">
+            <label>Datas</label>
+            <button type="button" id="cv2-faixa" class="secondary" onclick="cv2AbrirCal(event)" style="min-width:200px;text-align:left;"><i class="ti ti-calendar"></i> <span id="cv2-faixa-txt">Escolher datas…</span></button>
+            <input type="hidden" id="cv2-de"><input type="hidden" id="cv2-ate">
+            <div id="cv2-cal" class="cv2-cal" style="display:none" onclick="event.stopPropagation()"></div>
           </div>
           <div class="cv2-tools">
             <span id="cv2-info" class="cv2-info"></span>
@@ -10270,11 +10285,64 @@
         document.getElementById('cv2-ate').value = s.ate || '';
       }
     } catch (e) {}
-    document.getElementById('cv2-livre').style.display = document.getElementById('cv2-periodo').value === 'livre' ? 'flex' : 'none';
+    document.getElementById('cv2-livre').style.display = document.getElementById('cv2-periodo').value === 'livre' ? 'block' : 'none';
+    cv2FaixaTxt();
   }
+  // ---- calendário do período livre: clique no dia inicial e depois no final ----
+  function cv2FaixaTxt() {
+    const de = document.getElementById('cv2-de').value, ate = document.getElementById('cv2-ate').value;
+    const f = s => s.split('-').reverse().join('/');
+    const el = document.getElementById('cv2-faixa-txt');
+    if (el) el.textContent = de && ate ? (de === ate ? f(de) : f(de) + ' – ' + f(ate)) : 'Escolher datas…';
+  }
+  function cv2TrocouPeriodo() {
+    cv2MudarPeriodo();
+    if (document.getElementById('cv2-periodo').value === 'livre') cv2AbrirCal();
+    else cv2FecharCal();
+  }
+  function cv2AbrirCal(e) {
+    if (e) e.stopPropagation();
+    const de = document.getElementById('cv2-de').value, ate = document.getElementById('cv2-ate').value;
+    const base = de ? new Date(de + 'T12:00:00') : cv2Hoje();
+    cv2.cal = { mes: new Date(base.getFullYear(), base.getMonth(), 1), ini: de || null, fim: ate || null };
+    cv2RenderCal();
+    document.getElementById('cv2-cal').style.display = 'block';
+  }
+  function cv2FecharCal() { const c = document.getElementById('cv2-cal'); if (c) c.style.display = 'none'; }
+  function cv2CalMes(d, e) { e.stopPropagation(); const m = cv2.cal.mes; cv2.cal.mes = new Date(m.getFullYear(), m.getMonth() + d, 1); cv2RenderCal(); }
+  function cv2RenderCal() {
+    const c = cv2.cal, m = c.mes, hoje = cv2Ymd(cv2Hoje());
+    const nome = m.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const dias = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    let g = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<div class="cv2-cal-w">${x}</div>`).join('');
+    for (let i = 0; i < m.getDay(); i++) g += '<div class="cv2-cd vazio"></div>';
+    for (let d = 1; d <= dias; d++) {
+      const ymd = cv2Ymd(new Date(m.getFullYear(), m.getMonth(), d));
+      const fim = c.fim || c.ini;
+      let cls = 'cv2-cd';
+      if (ymd > hoje) cls += ' dis';
+      if (ymd === hoje) cls += ' hoje';
+      if (c.ini && (ymd === c.ini || ymd === fim)) cls += ' sel';
+      else if (c.ini && fim && ymd > c.ini && ymd < fim) cls += ' in';
+      g += `<div class="${cls}" onclick="cv2CalDia('${ymd}',event)">${d}</div>`;
+    }
+    const dica = !c.ini || (c.ini && c.fim) ? 'Clique no dia inicial' : 'Agora clique no dia final';
+    document.getElementById('cv2-cal').innerHTML = `<div class="cv2-cal-h"><button type="button" class="secondary" onclick="cv2CalMes(-1,event)">‹</button><span>${nome}</span><button type="button" class="secondary" onclick="cv2CalMes(1,event)">›</button></div><div class="cv2-cal-g">${g}</div><div class="cv2-cal-f">${dica}</div>`;
+  }
+  function cv2CalDia(ymd, e) {
+    e.stopPropagation();
+    const c = cv2.cal;
+    if (!c.ini || (c.ini && c.fim)) { c.ini = ymd; c.fim = null; cv2RenderCal(); return; }
+    let a = c.ini, b = ymd; if (b < a) [a, b] = [b, a];
+    document.getElementById('cv2-de').value = a; document.getElementById('cv2-ate').value = b;
+    cv2FaixaTxt(); cv2FecharCal(); cv2MudarPeriodo();
+  }
+  document.addEventListener('click', () => cv2FecharCal());
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') cv2FecharCal(); });
+
   function cv2MudarPeriodo() {
     const p = document.getElementById('cv2-periodo').value;
-    document.getElementById('cv2-livre').style.display = p === 'livre' ? 'flex' : 'none';
+    document.getElementById('cv2-livre').style.display = p === 'livre' ? 'block' : 'none';
     try { localStorage.setItem('cv2Periodo', JSON.stringify({ p, de: document.getElementById('cv2-de').value, ate: document.getElementById('cv2-ate').value })); } catch (e) {}
     if (p === 'livre' && !cv2Intervalo()) return;
     // período já visto: mostra na hora; só busca de novo se o dado tiver mais de 45 s
