@@ -10312,7 +10312,7 @@
   function cv2CalMes(d, e) { e.stopPropagation(); const m = cv2.cal.mes; cv2.cal.mes = new Date(m.getFullYear(), m.getMonth() + d, 1); cv2RenderCal(); }
   function cv2RenderCal() {
     const c = cv2.cal, m = c.mes, hoje = cv2Ymd(cv2Hoje());
-    const nome = m.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const nome = m.toLocaleDateString('pt-BR', { month: 'long' }) + ' ' + m.getFullYear();
     const dias = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
     let g = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<div class="cv2-cal-w">${x}</div>`).join('');
     for (let i = 0; i < m.getDay(); i++) g += '<div class="cv2-cd vazio"></div>';
