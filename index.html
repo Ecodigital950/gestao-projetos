@@ -10235,7 +10235,7 @@
   const CV2_PADRAO = ['investimento', 'faturamento', 'lucro', 'roas', 'vendas', 'cpa', 'checkout', 'custo_checkout', 'cpm', 'cpc', 'hook_rate', 'retencao_body'];
   // nome padrão de ad: "<Ângulo> C1H2" / "<Ângulo> CV2 H3" (prefixo = ângulo)
   const CV2_RE = /^(.*?)\s*\b(CV?\s*\d+\s*H\s*\d+\b.*)$/i;
-  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, drag: null, ordem: (() => { try { return JSON.parse(localStorage.getItem('cv2Ordem') || 'null'); } catch (e) { return null; } })(), cachePer: {}, driveEm: 0, mostrando: null, semDados: false, tentativas: 0, timerRetry: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
+  const cv2 = { projetoId: null, cfg: null, copys: [], rows: [], ads: {}, existentes: {}, resumo: null, abertas: new Set(), drag: null, ordem: (() => { try { return JSON.parse(localStorage.getItem('cv2Ordem') || 'null'); } catch (e) { return null; } })(), cachePer: {}, driveEm: 0, mostrando: null, semDados: false, tentativas: 0, timerRetry: null, carregou: false, pendente: false, semAd: 0, arquivos: {}, itens: [], atualizadoEm: null, erro: null, google: null, ocupado: false, timer: null };
 
   // ---- período (fuso de São Paulo) ----
   function cv2Hoje() {
@@ -10547,9 +10547,11 @@
           + (m && m._vazio ? '<span class="cv2-ad sem">sem veiculação nesse período</span>' : '')
           + `<span style="margin-left:auto;">${arq ? `<a class="cv2-lnk" href="${escapeHtml(arq.link)}" target="_blank" rel="noopener">▶ Ver criativo</a>` : '<span class="cv2-lnk off">sem arquivo no Drive com esse nome</span>'}</span></div>`;
         if (m) h += `<div class="cv2-met" style="--n:${Math.min(cols.length, 12) || 1}">${cols.map(c => `<div class="cv2-m"><small>${c.l}</small><b class="${cv2Cor(c, m[c.k])}">${cv2Fmt(c, m[c.k])}</b></div>`).join('')}</div>`;
+        // copy fica recolhida; "ver copy" abre para leitura (a escolha sobrevive às atualizações da tela)
+        const aberta = cv2.abertas.has(cv2Norm(it.ad));
         h += it.copy
-          ? `<div class="cv2-copy clamp" id="cv2-copy-${idx}">${escapeHtml(it.copy)}</div><span class="cv2-more" onclick="cv2LerTudo(${idx},this)">ler tudo</span>`
-          : (it.semPadrao ? '' : '<div class="cv2-copy cv2-vazio">copy ainda não escrita no Doc com esse nome</div>');
+          ? `<span class="cv2-more" onclick="cv2LerTudo(${idx},this)">${aberta ? 'ocultar copy' : 'ver copy'}</span><div class="cv2-copy" id="cv2-copy-${idx}" style="${aberta ? '' : 'display:none;'}">${escapeHtml(it.copy)}</div>`
+          : (it.semPadrao ? '' : '<span class="cv2-more" style="color:var(--muted);cursor:default;">sem copy no Doc com esse nome</span>');
         h += '</div>';
       });
       h += '</div>';
@@ -10567,8 +10569,11 @@
   function cv2LerTudo(idx, el) {
     const box = document.getElementById('cv2-copy-' + idx);
     if (!box) return;
-    box.classList.toggle('clamp');
-    el.textContent = box.classList.contains('clamp') ? 'ler tudo' : 'recolher';
+    const abrir = box.style.display === 'none';
+    box.style.display = abrir ? '' : 'none';
+    el.textContent = abrir ? 'ocultar copy' : 'ver copy';
+    const it = cv2.itens[idx];
+    if (it) { const k = cv2Norm(it.ad); if (abrir) cv2.abertas.add(k); else cv2.abertas.delete(k); }
   }
 
   // ---- status (único campo manual) ----
