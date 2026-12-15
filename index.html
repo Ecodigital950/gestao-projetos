@@ -271,6 +271,19 @@
   .cv2-conex-bloco { border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-top:10px; }
   .cv2-conex-bloco input[type=text], .cv2-conex-bloco input[type=password] { width:100%; box-sizing:border-box; margin-top:6px; }
   .cv2-conex-bloco small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
+  .cv2-cal { position:absolute; top:100%; left:0; z-index:60; margin-top:6px; width:290px; background:#161d33; border:1px solid var(--card-border); border-radius:12px; padding:12px; box-shadow:0 14px 34px rgba(0,0,0,.55); }
+  .cv2-cal-h { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-weight:600; font-size:14px; text-transform:capitalize; }
+  .cv2-cal-h button { padding:2px 10px; }
+  .cv2-cal-g { display:grid; grid-template-columns:repeat(7,1fr); gap:2px 0; text-align:center; }
+  .cv2-cal-w { font-size:10px; color:var(--muted); padding:4px 0; text-transform:uppercase; }
+  .cv2-cd { padding:8px 0; font-size:13px; cursor:pointer; border-radius:6px; user-select:none; }
+  .cv2-cd:hover { background:rgba(96,165,250,.25); }
+  .cv2-cd.dis { opacity:.28; pointer-events:none; }
+  .cv2-cd.vazio { pointer-events:none; }
+  .cv2-cd.in { background:rgba(96,165,250,.2); border-radius:0; }
+  .cv2-cd.sel { background:#3b82f6; color:#fff; font-weight:700; }
+  .cv2-cd.hoje { box-shadow:inset 0 0 0 1px #60a5fa; }
+  .cv2-cal-f { margin-top:8px; font-size:11px; color:var(--muted); }
   .cv2-colrow { display:flex; align-items:center; gap:8px; padding:5px 2px; border-radius:6px; }
   .cv2-colrow span { flex:1; }
   .cv2-colrow .cv2-grip { flex:0 0 auto; cursor:grab; color:var(--muted); font-size:16px; line-height:1; padding:0 2px; }
@@ -1341,7 +1354,7 @@
           </div>
           <div style="min-width:150px;">
             <label>Período</label>
-            <select id="cv2-periodo" onchange="cv2MudarPeriodo()">
+            <select id="cv2-periodo" onchange="cv2TrocouPeriodo()">
               <option value="tudo">Todo o período</option>
               <option value="hoje">Hoje</option>
               <option value="ontem">Ontem</option>
@@ -1349,7 +1362,14 @@
               <option value="7d">Últimos 7 dias</option>
               <option value="mes">Este mês</option>
               <option value="mes_passado">Mês passado</option>
+              <option value="custom">Personalizado…</option>
             </select>
+          </div>
+          <div id="cv2-livre" style="display:none;position:relative;">
+            <label>Datas</label>
+            <button type="button" id="cv2-faixa" class="secondary" onclick="cv2AbrirCal(event)" style="min-width:200px;text-align:left;"><i class="ti ti-calendar"></i> <span id="cv2-faixa-txt">Escolher datas…</span></button>
+            <input type="hidden" id="cv2-de"><input type="hidden" id="cv2-ate">
+            <div id="cv2-cal" class="cv2-cal" style="display:none" onclick="event.stopPropagation()"></div>
           </div>
           <div class="cv2-tools">
             <span id="cv2-info" class="cv2-info"></span>
@@ -10249,6 +10269,10 @@
       case '7d': return { de: cv2Ymd(add(-6)), ate: cv2Ymd(h) };
       case 'mes': return { de: cv2Ymd(new Date(h.getFullYear(), h.getMonth(), 1)), ate: cv2Ymd(h) };
       case 'mes_passado': return { de: cv2Ymd(new Date(h.getFullYear(), h.getMonth() - 1, 1)), ate: cv2Ymd(new Date(h.getFullYear(), h.getMonth(), 0)) };
+      case 'custom': {
+        const de = document.getElementById('cv2-de').value, ate = document.getElementById('cv2-ate').value;
+        return de && ate ? { de: de <= ate ? de : ate, ate: de <= ate ? ate : de } : null;
+      }
       default: return null;
     }
   }
@@ -10258,12 +10282,71 @@
       if (s && s.p) {
         const ok = [...document.getElementById('cv2-periodo').options].some(o => o.value === s.p);
         document.getElementById('cv2-periodo').value = ok ? s.p : 'tudo';
+        document.getElementById('cv2-de').value = s.de || '';
+        document.getElementById('cv2-ate').value = s.ate || '';
+        if (document.getElementById('cv2-periodo').value === 'custom' && !(s.de && s.ate)) document.getElementById('cv2-periodo').value = 'tudo';
       }
     } catch (e) {}
+    document.getElementById('cv2-livre').style.display = document.getElementById('cv2-periodo').value === 'custom' ? 'block' : 'none';
+    cv2FaixaTxt();
   }
+
+  // ---- calendário do período personalizado: clique no dia inicial e depois no final ----
+  function cv2FaixaTxt() {
+    const de = document.getElementById('cv2-de').value, ate = document.getElementById('cv2-ate').value;
+    const f = s => s.split('-').reverse().join('/');
+    const el = document.getElementById('cv2-faixa-txt');
+    if (el) el.textContent = de && ate ? (de === ate ? f(de) : f(de) + ' – ' + f(ate)) : 'Escolher datas…';
+  }
+  function cv2TrocouPeriodo() {
+    cv2MudarPeriodo();
+    if (document.getElementById('cv2-periodo').value === 'custom') cv2AbrirCal(); else cv2FecharCal();
+  }
+  function cv2AbrirCal(e) {
+    if (e) e.stopPropagation();
+    const de = document.getElementById('cv2-de').value, ate = document.getElementById('cv2-ate').value;
+    const base = de ? new Date(de + 'T12:00:00') : cv2Hoje();
+    cv2.cal = { mes: new Date(base.getFullYear(), base.getMonth(), 1), ini: de || null, fim: ate || null };
+    cv2RenderCal();
+    document.getElementById('cv2-cal').style.display = 'block';
+  }
+  function cv2FecharCal() { const c = document.getElementById('cv2-cal'); if (c) c.style.display = 'none'; }
+  function cv2CalMes(d, e) { e.stopPropagation(); const m = cv2.cal.mes; cv2.cal.mes = new Date(m.getFullYear(), m.getMonth() + d, 1); cv2RenderCal(); }
+  function cv2RenderCal() {
+    const c = cv2.cal, m = c.mes, hoje = cv2Ymd(cv2Hoje());
+    const nome = m.toLocaleDateString('pt-BR', { month: 'long' }) + ' ' + m.getFullYear();
+    const dias = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    let g = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<div class="cv2-cal-w">${x}</div>`).join('');
+    for (let i = 0; i < m.getDay(); i++) g += '<div class="cv2-cd vazio"></div>';
+    for (let d = 1; d <= dias; d++) {
+      const ymd = cv2Ymd(new Date(m.getFullYear(), m.getMonth(), d));
+      const fim = c.fim || c.ini;
+      let cls = 'cv2-cd';
+      if (ymd > hoje) cls += ' dis';
+      if (ymd === hoje) cls += ' hoje';
+      if (c.ini && (ymd === c.ini || ymd === fim)) cls += ' sel';
+      else if (c.ini && fim && ymd > c.ini && ymd < fim) cls += ' in';
+      g += `<div class="${cls}" onclick="cv2CalDia('${ymd}',event)">${d}</div>`;
+    }
+    const dica = !c.ini || (c.ini && c.fim) ? 'Clique no dia inicial' : 'Agora clique no dia final';
+    document.getElementById('cv2-cal').innerHTML = `<div class="cv2-cal-h"><button type="button" class="secondary" onclick="cv2CalMes(-1,event)">‹</button><span>${nome}</span><button type="button" class="secondary" onclick="cv2CalMes(1,event)">›</button></div><div class="cv2-cal-g">${g}</div><div class="cv2-cal-f">${dica}</div>`;
+  }
+  function cv2CalDia(ymd, e) {
+    e.stopPropagation();
+    const c = cv2.cal;
+    if (!c.ini || (c.ini && c.fim)) { c.ini = ymd; c.fim = null; cv2RenderCal(); return; }
+    let a = c.ini, b = ymd; if (b < a) [a, b] = [b, a];
+    document.getElementById('cv2-de').value = a; document.getElementById('cv2-ate').value = b;
+    cv2FaixaTxt(); cv2FecharCal(); cv2MudarPeriodo();
+  }
+  document.addEventListener('click', () => cv2FecharCal());
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') cv2FecharCal(); });
+
   function cv2MudarPeriodo() {
     const p = document.getElementById('cv2-periodo').value;
-    try { localStorage.setItem('cv2Periodo', JSON.stringify({ p })); } catch (e) {}
+    document.getElementById('cv2-livre').style.display = p === 'custom' ? 'block' : 'none';
+    try { localStorage.setItem('cv2Periodo', JSON.stringify({ p, de: document.getElementById('cv2-de').value, ate: document.getElementById('cv2-ate').value })); } catch (e) {}
+    if (p === 'custom' && !cv2Intervalo()) return;
     // período já visto: mostra na hora; só busca de novo se o dado tiver mais de 45 s
     const c = cv2.cachePer[cv2Chave()];
     if (c) {
@@ -10459,7 +10542,6 @@
     if (cv2.semDados) {
       document.getElementById('cv2-kpis').innerHTML = '';
       const nr0 = document.getElementById('cv2-nr'); if (nr0) nr0.innerHTML = '';
-      lista.style.opacity = '1';
       lista.innerHTML = '<p class="cv2-vazio">Os números desse período ainda não chegaram da UTMify.</p>';
       const inf = document.getElementById('cv2-info'); if (inf) inf.textContent = cv2.ocupado ? 'atualizando…' : '';
       return;
@@ -10546,11 +10628,16 @@
     if (!h) h = (!cv2.carregou && cv2.ocupado) ? '<p class="cv2-vazio">carregando os ads da UTMify…</p>' : '<p class="cv2-vazio">Nenhum ad com métricas na UTMify encontrado. Confira o filtro, o período ou as Conexões.</p>';
     if (cv2.semAd > 0) h += `<p class="cv2-vazio" style="margin-top:10px;">${cv2.semAd} copy${cv2.semAd > 1 ? 's' : ''} do Doc ainda sem anúncio na UTMify — a gestão delas fica direto no Docs.</p>`;
     lista.innerHTML = h;
-    // enquanto busca dados novos, a tela fica levemente apagada (não parece travada nem mostra número velho como se fosse novo)
-    lista.style.opacity = cv2.ocupado ? '.5' : '1';
-    document.getElementById('cv2-kpis').style.opacity = cv2.ocupado ? '.5' : '1';
+    cv2Info();
+  }
+  // texto pequeno do canto (não mexe no resto da tela)
+  function cv2Info() {
     const info = document.getElementById('cv2-info');
     if (info) info.textContent = cv2.ocupado ? 'atualizando…' : (cv2.atualizadoEm ? 'UTMify · ' + cv2RotuloPeriodo() + ' · atualizado ' + new Date(cv2.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+  }
+  // assinatura do que aparece na tela: se não mudou, a atualização automática não redesenha nada
+  function cv2Sig() {
+    return JSON.stringify([cv2.ads, cv2.resumo, cv2.existentes, cv2.erro, cv2.semDados, cv2.copys, cv2.arquivos, cv2.rows.map(r => [r.id, r.status, r.nome_criativo]), cv2.cfg && cv2.cfg.copys_sync_em]);
   }
 
   function cv2LerTudo(idx, el) {
@@ -10602,7 +10689,8 @@
     if (cv2.ocupado) { cv2.pendente = true; return; }   // pedido novo durante uma busca: refaz logo depois
     cv2.ocupado = true;
     const pid = cv2.projetoId;
-    cv2Render();
+    const sig0 = cv2Sig();
+    cv2Info();
     try {
       // Doc e pasta do Drive mudam pouco: só relê no botão Atualizar ou se passaram 5 min (troca de período/filtro não refaz)
       const lerDrive = forcar || !cv2.driveEm || Date.now() - cv2.driveEm > 300000;
@@ -10655,7 +10743,7 @@
       if (cv2.mostrando !== cv2Chave()) cv2.semDados = true;
     } finally {
       cv2.ocupado = false;
-      if (cv2.projetoId === pid) cv2Render();
+      if (cv2.projetoId === pid) { if (cv2Sig() !== sig0) cv2Render(); else cv2Info(); }
       // a UTMify limita chamadas por minuto e às vezes falha: tenta de novo sozinha (até 3 vezes)
       clearTimeout(cv2.timerRetry);
       const fatal = ['sem_url_utmify', 'sem_dashboard', 'token_invalido'].includes(cv2.erro);
