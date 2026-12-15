@@ -1358,6 +1358,7 @@
           </div>
           <div class="cv2-tools">
             <span id="cv2-info" class="cv2-info"></span>
+            <a id="cv2-doclnk" class="secondary" href="#" target="_blank" rel="noopener" style="display:none;padding:7px 12px;border-radius:8px;text-decoration:none;font-size:13px;" title="Abrir o Doc das copys"><i class="ti ti-file-text"></i> Doc das copys</a>
             <button type="button" class="secondary" onclick="cv2Atualizar(true)" title="Buscar de novo agora"><i class="ti ti-refresh"></i> Atualizar</button>
             <button type="button" class="secondary" onclick="cv2AbrirColunas()"><i class="ti ti-columns"></i> Colunas</button>
             <button type="button" class="secondary" onclick="cv2AbrirConexoes()"><i class="ti ti-plug-connected"></i> Conexões</button>
@@ -10510,7 +10511,9 @@
     // agrupa por ângulo mantendo a ordem em que aparecem
     const angulos = [];
     cv2.itens.forEach(it => { if (!angulos.includes(it.angulo)) angulos.push(it.angulo); });
-    // ordenação por métrica (clique no título da coluna): dentro de cada ângulo; vazios ficam por último
+    // ordem padrão: ads do mesmo ângulo ficam juntos (sem título separando)
+    cv2.itens = angulos.flatMap(a => cv2.itens.filter(i => i.angulo === a));
+    // ordenação por métrica (clique no título da coluna): na lista toda; vazios ficam por último
     if (cv2.ordem && cols.some(c => c.k === cv2.ordem.k)) {
       const k = cv2.ordem.k, d = cv2.ordem.dir === 'asc' ? 1 : -1;
       const val = it => { const m = cv2Metricas(it); const v = m ? m[k] : null; return v == null || isNaN(v) ? null : v; };
@@ -10528,10 +10531,12 @@
         return `<div class="cv2-sh${on ? ' on' : ''}" draggable="true" title="Clique para ordenar · arraste para mudar a posição" onclick="cv2Ordenar('${c.k}')" ondragstart="cv2DragIni(event,'${c.k}')" ondragover="cv2DragSobre(event)" ondragleave="this.classList.remove('drop')" ondrop="cv2Soltar(event,'${c.k}')">${c.l}<span class="seta">${seta}</span></div>`;
       }).join('') + '</div>';
     }
-    angulos.forEach(ang => {
-      h += `<div class="cv2-ang"><div class="cv2-ang-h"><div class="t">${escapeHtml(ang)}</div>${docUrl ? `<a class="cv2-lnk" style="margin-left:auto" href="${docUrl}" target="_blank" rel="noopener">Abrir no Docs ↗</a>` : ''}</div>`;
+    // lista única (sem separar por ângulo): o filtro por nome já isola um ângulo (ex.: digitar "Abundância")
+    const lnkDoc = document.getElementById('cv2-doclnk');
+    if (lnkDoc) { lnkDoc.style.display = docUrl ? '' : 'none'; if (docUrl) lnkDoc.href = docUrl; }
+    if (cv2.itens.length) {
+      h += '<div class="cv2-ang">';
       cv2.itens.forEach((it, idx) => {
-        if (it.angulo !== ang) return;
         const m = cv2Metricas(it);
         const st = CRIATIVO_STATUS.find(s => s.id === stDe(it)) || CRIATIVO_STATUS[0];
         const arq = cv2.arquivos[cv2Norm(it.ad)];
@@ -10548,7 +10553,7 @@
         h += '</div>';
       });
       h += '</div>';
-    });
+    }
     if (!h) h = (!cv2.carregou && cv2.ocupado) ? '<p class="cv2-vazio">carregando os ads da UTMify…</p>' : '<p class="cv2-vazio">Nenhum ad com métricas na UTMify encontrado. Confira o filtro, o período ou as Conexões.</p>';
     if (cv2.semAd > 0) h += `<p class="cv2-vazio" style="margin-top:10px;">${cv2.semAd} copy${cv2.semAd > 1 ? 's' : ''} do Doc ainda sem anúncio na UTMify — a gestão delas fica direto no Docs.</p>`;
     lista.innerHTML = h;
